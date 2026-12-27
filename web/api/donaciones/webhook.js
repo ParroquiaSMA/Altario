@@ -1,11 +1,5 @@
 import crypto from 'crypto';
-import {
-  SUPABASE_URL,
-  SUPABASE_KEY,
-  getDonacionesConfig,
-  getAccessToken,
-  getWebhookSecret,
-} from '../lib/config.js';
+import { getMercadoPagoCredentials, supabaseAdmin } from '../lib/config.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -42,37 +36,18 @@ function validateSignature(req, secret) {
 
   const hmac = crypto.createHmac('sha256', secret).update(manifest).digest('hex');
 
-  return hmac === v1;
+  return hmac.length === v1.length && crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(v1));
 }
 
-async function supabaseUpdate(table, filters, data) {
-  let url = `${SUPABASE_URL}/rest/v1/${table}?`;
-  const filterParts = Object.entries(filters).map(([k, v]) => `${k}=eq.${v}`);
-  url += filterParts.join('&');
+const porPago = (id) => `donaciones?mp_payment_id=eq.${encodeURIComponent(String(id))}`;
 
-  return fetch(url, {
-    method: 'PATCH',
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify(data),
-  });
-}
+const actualizarDonacion = (id, data) => supabaseAdmin(porPago(id), { method: 'PATCH', body: data });
 
-async function supabaseInsert(table, data) {
-  return fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify(data),
-  });
+/** Mercado Pago puede avisar varias veces del mismo cobro: se registra una sola. */
+async function registrarCobro(donacion) {
+  const existentes = await supabaseAdmin(`${porPago(donacion.mp_payment_id)}&select=id`);
+  if (existentes.length > 0) return actualizarDonacion(donacion.mp_payment_id, donacion);
+  return supabaseAdmin('donaciones', { method: 'POST', body: donacion });
 }
 
 // ── Handler principal ────────────────────────────────────────────────────────
@@ -83,8 +58,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true }); // GET = health check
   }
 
-  const config = await getDonacionesConfig();
-  const webhookSecret = getWebhookSecret(config);
+  const { accessToken, webhookSecret } = await getMercadoPagoCredentials();
 
   // Validar firma HMAC
   if (webhookSecret && !validateSignature(req, webhookSecret)) {
@@ -99,7 +73,6 @@ export default async function handler(req, res) {
   // Pero primero procesamos porque Vercel serverless no continúa después del response
 
   try {
-    const accessToken = getAccessToken(config);
     if (!accessToken) {
       console.warn('Webhook: access_token no configurado');
       return res.status(200).json({ received: true, warning: 'no access_token' });
@@ -152,7 +125,7 @@ export default async function handler(req, res) {
           : null;
       }
 
-      await supabaseUpdate('donaciones', { mp_payment_id: String(paymentId) }, updateData);
+      await actualizarDonacion(paymentId, updateData);
 
       console.log(`Webhook: pago ${paymentId} actualizado a estado=${payment.status}`);
       return res.status(200).json({ received: true, payment_id: paymentId, status: payment.status });
@@ -171,14 +144,7 @@ export default async function handler(req, res) {
 
         if (mpRes.ok) {
           const sub = await mpRes.json();
-          await supabaseUpdate(
-            'donaciones',
-            { mp_payment_id: String(resourceId) },
-            {
-              estado: sub.status,
-              mp_status_detail: sub.status,
-            }
-          );
+          await actualizarDonacion(resourceId, { estado: sub.status, mp_status_detail: sub.status });
           console.log(`Webhook: suscripción ${resourceId} actualizada a estado=${sub.status}`);
         }
       }
@@ -227,7 +193,7 @@ export default async function handler(req, res) {
               : null;
           }
 
-          await supabaseInsert('donaciones', donacionPayload);
+          await registrarCobro(donacionPayload);
 
           console.log(`Webhook: cobro de suscripción registrado (authorized_payment=${resourceId})`);
         }

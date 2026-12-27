@@ -46,7 +46,7 @@ import {
   XIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   getDonaciones,
   fetchDonacionesFromDb,

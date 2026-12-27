@@ -7,50 +7,15 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent } from "@/components/ui/card"
 import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-} from "@/components/ui/table"
-import {
-  getLocalConfig,
   fetchSiteConfigFromDb,
-  saveFullSiteConfig,
+  saveWebConfig,
   defaultSiteConfig,
   type SiteConfig,
 } from "@/lib/config"
-import { uploadMediaFile } from "@/lib/storage"
 import { ImageUpload } from "@/components/ui/image-upload"
-import { marked } from "marked"
-import {
-  CheckIcon,
-  PlusIcon,
-  Edit3Icon,
-  Trash2Icon,
-  EllipsisVerticalIcon,
-  BoldIcon,
-  ItalicIcon,
-  ListIcon,
-  QuoteIcon,
-  LinkIcon,
-  ImageIcon,
-  EyeIcon,
-  CodeIcon,
-  Share2Icon,
-  GlobeIcon,
-  ChurchIcon,
-  BookOpenIcon,
-  Loader2Icon,
-  UserCheckIcon,
-  MapPinIcon,
-  HeartHandshakeIcon,
-  PaletteIcon,
-  SearchIcon,
-} from "lucide-react"
+import { CheckIcon, Share2Icon, GlobeIcon } from "@/components/icons"
 
-type TabKey = "identidad" | "historia" | "parroco" | "contacto" | "redes" | "seo" | "apariencia" | "dominio"
+type TabKey = "identidad" | "parroco" | "contacto" | "redes" | "seo" | "apariencia"
 
 interface TabMeta {
   id: TabKey
@@ -62,12 +27,7 @@ const TABS: TabMeta[] = [
   {
     id: "identidad",
     label: "Identidad y logo",
-    description: "Datos institucionales, nombre de la parroquia, diócesis y logotipo oficial.",
-  },
-  {
-    id: "historia",
-    label: "Historia",
-    description: "Relato histórico, hitos cronológicos y patrimonio de la comunidad.",
+    description: "Nombre de la parroquia, diócesis, lema y logo.",
   },
   {
     id: "parroco",
@@ -86,18 +46,13 @@ const TABS: TabMeta[] = [
   },
   {
     id: "seo",
-    label: "SEO y Metadatos",
-    description: "Favicon, imagen destacada para WhatsApp y título para buscadores.",
+    label: "Google y WhatsApp",
+    description: "Cómo se ve la página en los buscadores y al compartir el enlace.",
   },
   {
     id: "apariencia",
     label: "Diseño y colores",
     description: "Personalización de colores primarios y portada del sitio web.",
-  },
-  {
-    id: "dominio",
-    label: "Dominio",
-    description: "Configuración del dominio web oficial y vinculación de hosting.",
   },
 ]
 
@@ -108,126 +63,6 @@ export function SitioSettings() {
   const [loading, setLoading] = React.useState(true)
   const [saving, setSaving] = React.useState(false)
   const [savedSuccess, setSavedSuccess] = React.useState(false)
-  const [linkingVercel, setLinkingVercel] = React.useState(false)
-  const [vercelLinkedMessage, setVercelLinkedMessage] = React.useState<string | null>(null)
-
-  const editorRef = React.useRef<HTMLDivElement | null>(null)
-  const isEditingRef = React.useRef(false)
-
-  // Sync content into visual WYSIWYG editor when config loads or tab opens
-  React.useEffect(() => {
-    if (editorRef.current && !isEditingRef.current) {
-      const raw = config.historia?.contenido_markdown || ""
-      const html = marked.parse(raw) as string
-      if (editorRef.current.innerHTML !== html) {
-        editorRef.current.innerHTML = html
-      }
-    }
-  }, [config.historia?.contenido_markdown, mounted, activeTab])
-
-  const handleEditorInput = () => {
-    if (!editorRef.current) return
-    isEditingRef.current = true
-    const html = editorRef.current.innerHTML
-    updateSection("historia", "contenido_markdown", html)
-    setTimeout(() => {
-      isEditingRef.current = false
-    }, 300)
-  }
-
-  const formatText = (command: string, value: string | undefined = undefined) => {
-    if (!editorRef.current) return
-    editorRef.current.focus()
-    document.execCommand(command, false, value)
-    handleEditorInput()
-  }
-
-  const handleInsertLink = () => {
-    const url = prompt("Ingresá la URL del enlace:", "https://")
-    if (url) {
-      formatText("createLink", url)
-    }
-  }
-
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
-  const [isUploadingImage, setIsUploadingImage] = React.useState(false)
-
-  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setIsUploadingImage(true)
-    try {
-      const url = await uploadMediaFile(file, "galeria")
-      formatText("insertImage", url)
-    } catch (err) {
-      console.error("Error al subir imagen a Supabase:", err)
-    } finally {
-      setIsUploadingImage(false)
-      if (fileInputRef.current) fileInputRef.current.value = ""
-    }
-  }
-
-  const handleInsertImageClick = () => {
-    fileInputRef.current?.click()
-  }
-
-  const handleEditorPaste = async (e: React.ClipboardEvent) => {
-    const file = e.clipboardData.files?.[0]
-    if (file && file.type.startsWith("image/")) {
-      e.preventDefault()
-      setIsUploadingImage(true)
-      try {
-        const url = await uploadMediaFile(file, "galeria")
-        formatText("insertImage", url)
-      } catch (err) {
-        console.error("Error al pegar imagen:", err)
-      } finally {
-        setIsUploadingImage(false)
-      }
-    }
-  }
-
-  const handleEditorDrop = async (e: React.DragEvent) => {
-    const file = e.dataTransfer.files?.[0]
-    if (file && file.type.startsWith("image/")) {
-      e.preventDefault()
-      setIsUploadingImage(true)
-      try {
-        const url = await uploadMediaFile(file, "galeria")
-        formatText("insertImage", url)
-      } catch (err) {
-        console.error("Error al arrastrar imagen:", err)
-      } finally {
-        setIsUploadingImage(false)
-      }
-    }
-  }
-
-  const handleLinkVercel = async () => {
-    setLinkingVercel(true)
-    setVercelLinkedMessage(null)
-    try {
-      const res = await fetch("/api/vercel/link-domain", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          webDomain: config.dominio?.dominio_web,
-          cmsDomain: config.dominio?.subdominio_cms,
-        }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        setVercelLinkedMessage("¡Dominios agregados a Vercel exitosamente!")
-      } else {
-        setVercelLinkedMessage(data.error || "Error al vincular en Vercel")
-      }
-    } catch {
-      setVercelLinkedMessage("Error de conexión al vincular en Vercel")
-    }
-    setLinkingVercel(false)
-    setTimeout(() => setVercelLinkedMessage(null), 5000)
-  }
-
   React.useEffect(() => {
     setMounted(true)
     const params = new URLSearchParams(window.location.search)
@@ -268,7 +103,7 @@ export function SitioSettings() {
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     setSaving(true)
-    await saveFullSiteConfig(config)
+    await saveWebConfig(config)
 
     try {
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
@@ -402,7 +237,7 @@ export function SitioSettings() {
 
         {/* Tab Contents */}
         <div className="space-y-6 max-w-4xl">
-          {/* 1. IDENTIDAD Y LOGO */}
+          {/* IDENTIDAD Y LOGO */}
           {activeTab === "identidad" && (
             <div className="space-y-6">
               <Card className="p-0">
@@ -439,15 +274,6 @@ export function SitioSettings() {
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Descripción corta</Label>
-                    <Textarea
-                      rows={3}
-                      value={config.parroquia.descripcion}
-                      onChange={(e) => updateSection("parroquia", "descripcion", e.target.value)}
-                      placeholder="Breve reseña que describe la misión parroquial..."
-                    />
-                  </div>
                 </CardContent>
               </Card>
 
@@ -465,7 +291,7 @@ export function SitioSettings() {
                         },
                       }
                       setConfig(next)
-                      saveFullSiteConfig(next)
+                      saveWebConfig(next)
                     }}
                     onRemove={() => {
                       const next: SiteConfig = {
@@ -477,7 +303,7 @@ export function SitioSettings() {
                         },
                       }
                       setConfig(next)
-                      saveFullSiteConfig(next)
+                      saveWebConfig(next)
                     }}
                     folder="logos"
                     label="Escudo o logotipo oficial"
@@ -489,178 +315,7 @@ export function SitioSettings() {
             </div>
           )}
 
-          {/* HISTORIA */}
-          {activeTab === "historia" && (
-            <div className="space-y-6">
-              <Card className="p-0">
-                <CardContent className="p-5 space-y-4">
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground">Página de Historia</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Editá el relato fundacional, hitos cronológicos, sacerdotes históricos y patrimonio de la parroquia.
-                    </p>
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Título principal de la portada</Label>
-                    <Input
-                      value={config.historia?.titulo || ""}
-                      onChange={(e) => updateSection("historia", "titulo", e.target.value)}
-                      placeholder="Ej: Setenta y ocho años en la misma esquina"
-                    />
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Bajada / Resumen destacado</Label>
-                    <Textarea
-                      rows={2}
-                      value={config.historia?.bajada || ""}
-                      onChange={(e) => updateSection("historia", "bajada", e.target.value)}
-                      placeholder="Breve resumen que introduce la historia en el encabezado..."
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="p-0">
-                <CardContent className="p-5 space-y-3">
-                  <div className="flex items-center justify-between border-b pb-3">
-                    <Label className="text-xs font-semibold">Contenido de la historia</Label>
-                  </div>
-
-                  {/* Barra de herramientas visual */}
-                  <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-muted/40 border">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("formatBlock", "<h2>")}
-                      className="h-7 px-2 text-xs font-bold"
-                      title="Título de sección (H2)"
-                    >
-                      H2
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("formatBlock", "<h3>")}
-                      className="h-7 px-2 text-xs font-bold"
-                      title="Subtítulo (H3)"
-                    >
-                      H3
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("formatBlock", "<p>")}
-                      className="h-7 px-2 text-xs font-medium text-muted-foreground"
-                      title="Párrafo normal"
-                    >
-                      Párrafo
-                    </Button>
-                    <div className="w-[1px] h-4 bg-border mx-0.5" />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("bold")}
-                      className="h-7 px-2"
-                      title="Negrita"
-                    >
-                      <BoldIcon className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("italic")}
-                      className="h-7 px-2"
-                      title="Cursiva"
-                    >
-                      <ItalicIcon className="size-3.5" />
-                    </Button>
-                    <div className="w-[1px] h-4 bg-border mx-0.5" />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("insertUnorderedList")}
-                      className="h-7 px-2"
-                      title="Lista de viñetas"
-                    >
-                      <ListIcon className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => formatText("formatBlock", "<blockquote>")}
-                      className="h-7 px-2"
-                      title="Cita destacada"
-                    >
-                      <QuoteIcon className="size-3.5" />
-                    </Button>
-                    <div className="w-[1px] h-4 bg-border mx-0.5" />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleInsertLink}
-                      className="h-7 px-2"
-                      title="Insertar enlace"
-                    >
-                      <LinkIcon className="size-3.5" />
-                    </Button>
-
-                    {/* Subida de imágenes directa a Supabase */}
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleImageFileChange}
-                      accept="image/*"
-                      className="hidden"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleInsertImageClick}
-                      disabled={isUploadingImage}
-                      className="h-7 px-2 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground"
-                      title="Subir foto"
-                    >
-                      {isUploadingImage ? (
-                        <>
-                          <Loader2Icon className="size-3.5 animate-spin text-primary" />
-                          <span className="text-primary font-medium">Subiendo...</span>
-                        </>
-                      ) : (
-                        <>
-                          <ImageIcon className="size-3.5" />
-                          <span>Subir imagen</span>
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  {/* Editor con visualización y estilos en vivo */}
-                  <div
-                    ref={editorRef}
-                    contentEditable
-                    suppressContentEditableWarning
-                    onInput={handleEditorInput}
-                    onPaste={handleEditorPaste}
-                    onDrop={handleEditorDrop}
-                    className="min-h-[380px] max-h-[620px] overflow-y-auto p-5 rounded-md border bg-card text-foreground text-sm space-y-3 focus:outline-none focus:ring-1 focus:ring-ring leading-relaxed [&>h2]:text-lg [&>h2]:font-bold [&>h2]:mt-5 [&>h2]:text-primary [&>h3]:text-base [&>h3]:font-semibold [&>h3]:mt-4 [&>p]:text-foreground [&>p]:leading-relaxed [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:space-y-1 [&>blockquote]:border-l-4 [&>blockquote]:border-primary/60 [&>blockquote]:pl-4 [&>blockquote]:italic [&>blockquote]:text-muted-foreground [&>blockquote]:my-3 [&>img]:rounded-md [&>img]:border [&>img]:my-3 [&>img]:max-h-72 [&>img]:object-cover [&>a]:text-primary [&>a]:underline"
-                  />
-                </CardContent>
-              </Card>
-            </div>
-          )}
-
-          {/* 2. PÁRROCO */}
+          {/* PÁRROCO */}
           {activeTab === "parroco" && (
             <Card className="p-0">
               <CardContent className="p-5 space-y-4">
@@ -717,7 +372,7 @@ export function SitioSettings() {
                         },
                       }
                       setConfig(next)
-                      saveFullSiteConfig(next)
+                      saveWebConfig(next)
                     }}
                     onRemove={() => {
                       const next: SiteConfig = {
@@ -728,7 +383,7 @@ export function SitioSettings() {
                         },
                       }
                       setConfig(next)
-                      saveFullSiteConfig(next)
+                      saveWebConfig(next)
                     }}
                     folder="parroco"
                     label="Foto oficial del sacerdote"
@@ -750,7 +405,7 @@ export function SitioSettings() {
             </Card>
           )}
 
-          {/* 3. CONTACTO Y UBICACIÓN */}
+          {/* CONTACTO Y UBICACIÓN */}
           {activeTab === "contacto" && (
             <Card className="p-0">
               <CardContent className="p-5 space-y-4">
@@ -817,7 +472,7 @@ export function SitioSettings() {
             </Card>
           )}
 
-          {/* 4. REDES SOCIALES */}
+          {/* REDES SOCIALES */}
           {activeTab === "redes" && (
             <Card className="p-0">
               <CardContent className="p-5 space-y-4">
@@ -868,15 +523,6 @@ export function SitioSettings() {
                       placeholder="https://open.spotify.com/..."
                     />
                   </div>
-
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">X (Twitter)</Label>
-                    <Input
-                      value={config.redes.twitter}
-                      onChange={(e) => updateSection("redes", "twitter", e.target.value)}
-                      placeholder="https://x.com/..."
-                    />
-                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -888,41 +534,29 @@ export function SitioSettings() {
               <Card className="p-0">
                 <CardContent className="p-5 space-y-4">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Metadatos para Buscadores y Redes Sociales</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Título y descripción</h3>
                     <p className="text-xs text-muted-foreground">
-                      Configurá cómo se muestra la parroquia en Google, WhatsApp, Facebook y Twitter cuando comparten tu enlace.
+                      Es lo que se lee en Google y al compartir el enlace por WhatsApp o Facebook.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid gap-4">
                     <div className="grid gap-1.5">
-                      <Label className="text-xs">Título global del sitio (SEO)</Label>
+                      <Label className="text-xs">Título de la página</Label>
                       <Input
                         value={config.seo?.titulo_sitio || ""}
                         onChange={(e) => updateSection("seo", "titulo_sitio", e.target.value)}
                         placeholder="Ej: Parroquia Santa María de la Ayuda — Montevideo"
                       />
                       <span className="text-[11px] text-muted-foreground">
-                        Aparece en la pestaña del navegador y título en buscadores.
-                      </span>
-                    </div>
-
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">Palabras clave (Keywords)</Label>
-                      <Input
-                        value={config.seo?.palabras_clave || ""}
-                        onChange={(e) => updateSection("seo", "palabras_clave", e.target.value)}
-                        placeholder="Ej: parroquia, misa, bautismo, montevideo"
-                      />
-                      <span className="text-[11px] text-muted-foreground">
-                        Términos separados por comas.
+                        También aparece en la pestaña del navegador.
                       </span>
                     </div>
                   </div>
 
                   <div className="grid gap-1.5">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs">Descripción para compartir (Meta Description)</Label>
+                      <Label className="text-xs">Descripción</Label>
                       <span className="text-[11px] text-muted-foreground">
                         {(config.seo?.descripcion || "").length}/160 caracteres
                       </span>
@@ -940,7 +574,7 @@ export function SitioSettings() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card className="p-0">
                   <CardContent className="p-5 space-y-4">
-                    <h3 className="text-sm font-semibold text-foreground">Favicon de la web</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Ícono de la página</h3>
                     <ImageUpload
                       value={config.seo?.favicon_url || ""}
                       onChange={(url) => {
@@ -952,7 +586,7 @@ export function SitioSettings() {
                           },
                         }
                         setConfig(next)
-                        saveFullSiteConfig(next)
+                        saveWebConfig(next)
                       }}
                       onRemove={() => {
                         const next: SiteConfig = {
@@ -963,11 +597,11 @@ export function SitioSettings() {
                           },
                         }
                         setConfig(next)
-                        saveFullSiteConfig(next)
+                        saveWebConfig(next)
                       }}
                       folder="logos"
-                      label="Ícono de pestaña (Favicon)"
-                      description="Ícono cuadrado (.ico, .png, .svg) que se ve en las pestañas del navegador."
+                      label="Ícono"
+                      description="Imagen cuadrada que se ve en la pestaña del navegador."
                       aspectRatio="square"
                     />
 
@@ -990,7 +624,7 @@ export function SitioSettings() {
 
                 <Card className="p-0">
                   <CardContent className="p-5 space-y-4">
-                    <h3 className="text-sm font-semibold text-foreground">Imagen para compartir (Open Graph)</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Imagen para compartir</h3>
                     <ImageUpload
                       value={config.seo?.og_image_url || ""}
                       onChange={(url) => {
@@ -1002,7 +636,7 @@ export function SitioSettings() {
                           },
                         }
                         setConfig(next)
-                        saveFullSiteConfig(next)
+                        saveWebConfig(next)
                       }}
                       onRemove={() => {
                         const next: SiteConfig = {
@@ -1013,11 +647,11 @@ export function SitioSettings() {
                           },
                         }
                         setConfig(next)
-                        saveFullSiteConfig(next)
+                        saveWebConfig(next)
                       }}
                       folder="galeria"
                       label="Imagen destacada para redes"
-                      description="Imagen que se visualiza automáticamente al enviar el link por WhatsApp o Facebook (Recomendado 1200x630)."
+                      description="Imagen que se visualiza automáticamente al enviar el link por WhatsApp o Facebook (mejor si es apaisada, de 1200 x 630)."
                       aspectRatio="video"
                     />
 
@@ -1041,7 +675,7 @@ export function SitioSettings() {
                             {config.seo?.titulo_sitio || config.parroquia.nombre}
                           </h4>
                           <p className="text-[11px] text-muted-foreground line-clamp-2">
-                            {config.seo?.descripcion || config.parroquia.descripcion}
+                            {config.seo?.descripcion}
                           </p>
                         </div>
                       </div>
@@ -1052,7 +686,7 @@ export function SitioSettings() {
             </div>
           )}
 
-          {/* 5. DISEÑO Y COLORES */}
+          {/* DISEÑO Y COLORES */}
           {activeTab === "apariencia" && (
             <Card className="p-0">
               <CardContent className="p-5 space-y-4">
@@ -1111,174 +745,6 @@ export function SitioSettings() {
             </Card>
           )}
 
-          {/* 6. DOMINIO */}
-          {activeTab === "dominio" && (
-            <div className="space-y-6">
-              <Card className="p-0">
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Configuración de dominios</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Asigná las direcciones web oficiales y vincúlas con un solo clic.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={linkingVercel || !config.dominio?.dominio_web}
-                      onClick={handleLinkVercel}
-                      className="text-xs gap-1.5 cursor-pointer self-start sm:self-auto"
-                    >
-                      {linkingVercel ? "Vinculando en Vercel..." : "Vincular dominios en Vercel"}
-                    </Button>
-                  </div>
-
-                  {vercelLinkedMessage && (
-                    <div className="text-xs p-2.5 rounded-md bg-muted text-foreground border">
-                      {vercelLinkedMessage}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">Dominio web principal</Label>
-                      <Input
-                        value={config.dominio?.dominio_web || ""}
-                        onChange={(e) => updateSection("dominio", "dominio_web", e.target.value.toLowerCase().trim())}
-                        placeholder="parroquiasma.org"
-                      />
-                      <span className="text-[11px] text-muted-foreground">
-                        Dirección web para los fieles.
-                      </span>
-                    </div>
-
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">Subdominio del panel (CMS)</Label>
-                      <Input
-                        value={config.dominio?.subdominio_cms || ""}
-                        onChange={(e) => updateSection("dominio", "subdominio_cms", e.target.value.toLowerCase().trim())}
-                        placeholder="admin.parroquiasma.org"
-                      />
-                      <span className="text-[11px] text-muted-foreground">
-                        Acceso administrativo.
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="p-0">
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Registros DNS</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Configurá estos registros en tu proveedor de dominio:
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {[
-                        { id: "vercel", label: "Vercel" },
-                        { id: "cloudflare", label: "Cloudflare" },
-                        { id: "netlify", label: "Netlify" },
-                        { id: "custom", label: "VPS / Servidor" },
-                      ].map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => updateSection("dominio", "proveedor_hosting", p.id)}
-                          className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${(config.dominio?.proveedor_hosting || "vercel") === p.id
-                            ? "bg-accent text-accent-foreground font-semibold border-foreground"
-                            : "text-muted-foreground hover:bg-muted"
-                            }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="rounded-md border overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-24">Tipo</TableHead>
-                          <TableHead className="w-32">Nombre</TableHead>
-                          <TableHead>Valor / Destino</TableHead>
-                          <TableHead className="text-right">Uso</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {((currentProvider: string) => {
-                          const domain = config.dominio?.dominio_web || "parroquia.org"
-                          const prefix = domain.replace(/\./g, "-")
-                          const rows = {
-                            vercel: [
-                              { tipo: "A", nombre: "@", valor: "76.76.21.21", uso: "Web principal" },
-                              { tipo: "CNAME", nombre: "www", valor: "cname.vercel-dns.com", uso: "Redirección www" },
-                              { tipo: "CNAME", nombre: "admin", valor: "cname.vercel-dns.com", uso: "Panel CMS" },
-                            ],
-                            cloudflare: [
-                              { tipo: "CNAME", nombre: "@", valor: `${prefix}.pages.dev`, uso: "Web principal" },
-                              { tipo: "CNAME", nombre: "www", valor: `${prefix}.pages.dev`, uso: "Redirección www" },
-                              { tipo: "CNAME", nombre: "admin", valor: `${prefix}-cms.pages.dev`, uso: "Panel CMS" },
-                            ],
-                            netlify: [
-                              { tipo: "A", nombre: "@", valor: "75.2.60.5", uso: "Web principal" },
-                              { tipo: "CNAME", nombre: "www", valor: "altario-web.netlify.app", uso: "Redirección www" },
-                              { tipo: "CNAME", nombre: "admin", valor: "altario-cms.netlify.app", uso: "Panel CMS" },
-                            ],
-                            custom: [
-                              { tipo: "A", nombre: "@", valor: "IP_DE_TU_SERVIDOR", uso: "Web principal" },
-                              { tipo: "A", nombre: "www", valor: "IP_DE_TU_SERVIDOR", uso: "Redirección www" },
-                              { tipo: "A", nombre: "admin", valor: "IP_DE_TU_SERVIDOR", uso: "Panel CMS" },
-                            ],
-                          }[currentProvider] || []
-
-                          return rows.map((r, idx) => (
-                            <TableRow key={idx}>
-                              <TableCell className="font-semibold text-xs">{r.tipo}</TableCell>
-                              <TableCell className="text-xs">{r.nombre}</TableCell>
-                              <TableCell className="text-xs font-mono">{r.valor}</TableCell>
-                              <TableCell className="text-right text-xs text-muted-foreground">{r.uso}</TableCell>
-                            </TableRow>
-                          ))
-                        })(config.dominio?.proveedor_hosting || "vercel")}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="p-0">
-                <CardContent className="p-5 space-y-4">
-                  <h3 className="text-sm font-semibold text-foreground">Google Search Console y Analytics</h3>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">Google Search Console</Label>
-                      <Input
-                        value={config.dominio?.google_search_console_id || ""}
-                        onChange={(e) => updateSection("dominio", "google_search_console_id", e.target.value)}
-                        placeholder="google-site-verification=..."
-                      />
-                    </div>
-
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">Google Analytics (opcional)</Label>
-                      <Input
-                        value={config.dominio?.google_analytics_id || ""}
-                        onChange={(e) => updateSection("dominio", "google_analytics_id", e.target.value)}
-                        placeholder="G-XXXXXXXXXX"
-                      />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
         </div>
       </main>
     </div>

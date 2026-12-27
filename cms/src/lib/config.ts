@@ -77,10 +77,8 @@ export interface MedioDonacionItem {
 export interface DonacionesConfig {
   mercadopago: {
     public_key: string
-    access_token: string
     activo: boolean
     modo?: "sandbox" | "produccion"
-    webhook_secret?: string
   }
   titulo_seccion: string
   mensaje: string
@@ -104,13 +102,6 @@ export interface SeoConfig {
   palabras_clave?: string
 }
 
-export interface EmailConfig {
-  resend_api_key?: string
-  remitente_email?: string
-  remitente_nombre?: string
-  notificaciones_admin?: string
-}
-
 export interface SiteConfig {
   parroquia: ParroquiaConfig
   parroco: ParrocoConfig
@@ -121,18 +112,9 @@ export interface SiteConfig {
   seo: SeoConfig
   apariencia: AparienciaConfig
   dominio: DominioConfig
-  email?: EmailConfig
 }
 
-export const defaultSiteConfig: SiteConfig = {
-  ...(seedConfiguracion as unknown as SiteConfig),
-  email: {
-    resend_api_key: (seedConfiguracion as any)?.email?.resend_api_key ?? "",
-    remitente_email: (seedConfiguracion as any)?.email?.remitente_email ?? "onboarding@resend.dev",
-    remitente_nombre: (seedConfiguracion as any)?.email?.remitente_nombre ?? "Altario CMS",
-    notificaciones_admin: (seedConfiguracion as any)?.email?.notificaciones_admin ?? "",
-  },
-}
+export const defaultSiteConfig = seedConfiguracion as unknown as SiteConfig
 
 let configMemory: SiteConfig | null = null
 
@@ -140,6 +122,12 @@ export function getLocalConfig(): SiteConfig {
   if (configMemory) return configMemory
   configMemory = { ...defaultSiteConfig }
   return configMemory
+}
+
+/** Dirección del sitio web público, según el dominio configurado. */
+export function getPublicWebUrl(): string {
+  const domain = getLocalConfig().dominio?.dominio_web || "santamariadelaayuda.org"
+  return domain.startsWith("http") ? domain : `https://${domain}`
 }
 
 export function saveLocalConfig(config: SiteConfig): void {
@@ -171,7 +159,6 @@ export async function fetchSiteConfigFromDb(): Promise<SiteConfig> {
       seo: configMap["seo"] ? { ...configMap["seo"] } : { ...defaultSiteConfig.seo },
       apariencia: configMap["apariencia"] ? { ...configMap["apariencia"] } : { ...defaultSiteConfig.apariencia },
       dominio: configMap["dominio"] ? { ...configMap["dominio"] } : { ...defaultSiteConfig.dominio },
-      email: configMap["email"] ? { ...configMap["email"] } : { ...defaultSiteConfig.email },
     }
 
     configMemory = merged
@@ -181,96 +168,35 @@ export async function fetchSiteConfigFromDb(): Promise<SiteConfig> {
   }
 }
 
-export async function saveSiteConfigSection<K extends keyof SiteConfig>(
-  section: K,
-  value: SiteConfig[K]
-): Promise<void> {
-  const current = configMemory || defaultSiteConfig
-  const updated: SiteConfig = {
-    ...current,
-    [section]: value,
-  }
-  configMemory = updated
+// ── Guardado ─────────────────────────────────────────────────────────────────
+// Cada pantalla guarda solo sus secciones, para no pisar lo que no muestra.
+// Las credenciales (Mercado Pago, Resend) no se editan en el panel: ver README.
 
+async function saveSections(config: SiteConfig, sections: (keyof SiteConfig)[]): Promise<void> {
   if (supabase) {
-    const { error } = await supabase.from("configuracion").upsert([
-      {
-        clave: section,
-        valor: value,
-        updated_at: new Date().toISOString(),
-      },
-    ], { onConflict: "clave" })
-
-    if (error) {
-      console.error(`[Config] Error al guardar sección ${section} en Supabase:`, error)
-      throw new Error(`Error al guardar en Supabase: ${error.message || "Error desconocido"}`)
-    }
+    const updated_at = new Date().toISOString()
+    const rows = sections.map((clave) => ({ clave, valor: config[clave], updated_at }))
+    const { error } = await supabase.from("configuracion").upsert(rows, { onConflict: "clave" })
+    if (error) throw new Error(`No se pudo guardar la configuración: ${error.message}`)
   }
-
-  // Sincronizar archivo local dev
-  try {
-    if (typeof window !== "undefined") {
-      await fetch("/api/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updated),
-      })
-    }
-  } catch {}
-}
-
-export async function saveEmailConfig(emailConfig: EmailConfig): Promise<void> {
-  return saveSiteConfigSection("email", emailConfig)
-}
-
-export async function saveFullSiteConfig(config: SiteConfig): Promise<void> {
   configMemory = config
-
-  // 1. Sync to local files via API endpoint (allows web dev server to see changes immediately)
-  try {
-    if (typeof window !== "undefined") {
-      await fetch("/api/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(config),
-      })
-    }
-  } catch (err) {
-    console.warn("No se pudo persistir en API local:", err)
-  }
-
-  // 2. Broadcast live event to open web pages
-  try {
-    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-      const bc = new BroadcastChannel("altario:site_config_sync")
-      bc.postMessage({ type: "CONFIG_UPDATED", config })
-      bc.close()
-    }
-  } catch {}
-
-  // 3. Sync to Supabase
-  if (supabase) {
-    const sections: (keyof SiteConfig)[] = [
-      "parroquia",
-      "parroco",
-      "contacto",
-      "donaciones",
-      "redes",
-      "historia",
-      "seo",
-      "apariencia",
-      "dominio",
-      "email",
-    ]
-    const updates = sections.map((sec) => ({
-      clave: sec,
-      valor: config[sec],
-      updated_at: new Date().toISOString(),
-    }))
-    const { error } = await supabase.from("configuracion").upsert(updates, { onConflict: "clave" })
-    if (error) {
-      console.error("Error al sincronizar configuración con Supabase:", error)
-      throw new Error(`Error en Supabase: ${error.message || "Error desconocido"}`)
-    }
-  }
+  await syncConfigToFiles(config)
 }
+
+/** En desarrollo, deja la configuración en los archivos locales, sin credenciales. */
+async function syncConfigToFiles(config: SiteConfig): Promise<void> {
+  if (!import.meta.env.DEV) return
+  const { access_token, webhook_secret, ...mercadopago } = (config.donaciones?.mercadopago ?? {}) as Record<string, unknown>
+  await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...config, donaciones: { ...config.donaciones, mercadopago } }),
+  }).catch(() => {})
+}
+
+/** Pantalla «Ajustes web». */
+export const saveWebConfig = (config: SiteConfig) =>
+  saveSections(config, ["parroquia", "parroco", "contacto", "redes", "seo", "apariencia"])
+
+/** Ajustes → Donaciones. Solo administradores. */
+export const saveDonacionesConfig = (config: SiteConfig) => saveSections(config, ["donaciones"])

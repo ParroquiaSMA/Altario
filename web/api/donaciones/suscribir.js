@@ -1,11 +1,11 @@
-import { SUPABASE_URL, SUPABASE_KEY, getAccessToken } from '../lib/config.js';
+import { getMercadoPagoCredentials, normalizePayerEmail, supabaseAdmin } from '../lib/config.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const accessToken = await getAccessToken();
+  const { accessToken } = await getMercadoPagoCredentials();
   if (!accessToken) {
     return res.status(400).json({ success: false, error: 'MERCADO_PAGO_ACCESS_TOKEN no configurado' });
   }
@@ -20,7 +20,7 @@ export default async function handler(req, res) {
         transaction_amount: Number(data.transaction_amount),
         currency_id: 'UYU',
       },
-      payer_email: data.payer_email,
+      payer_email: normalizePayerEmail(data.payer_email, 'donante@parroquiasma.uy'),
       card_token_id: data.card_token_id,
       status: 'authorized',
       back_url: data.back_url || 'https://parroquiasma.uy/contacto',
@@ -56,17 +56,9 @@ export default async function handler(req, res) {
           },
         };
 
-        await fetch(`${SUPABASE_URL}/rest/v1/donaciones`, {
-          method: 'POST',
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(donacionPayload),
-        });
+        await supabaseAdmin('donaciones', { method: 'POST', body: donacionPayload });
       } catch (dbErr) {
-        console.warn('Error al guardar suscripción en Supabase:', dbErr);
+        console.error('Error al guardar suscripción en Supabase:', dbErr);
       }
     }
 

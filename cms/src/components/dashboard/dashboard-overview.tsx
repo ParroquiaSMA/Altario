@@ -11,7 +11,7 @@ import {
   ArrowUpIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   fetchMensajesFromDb,
   fetchAvisosFromDb,
@@ -169,6 +169,11 @@ export function DashboardOverview() {
 
   // Calculations
   const unreadMensajes = mensajes.filter((m) => !m.leido)
+  const mensajesPorDia = Array.from({ length: 14 }, (_, i) => {
+    const dia = new Date()
+    dia.setDate(dia.getDate() - (13 - i))
+    return mensajes.filter((m) => new Date(m.created_at).toDateString() === dia.toDateString()).length
+  })
   // Donaciones activas (las archivadas quedan totalmente excluidas de métricas, gráficos y pendientes)
   const donacionesActivas = donaciones.filter((d) => !d.archivada)
   const pendingDonaciones = donacionesActivas.filter((d) => d.estado === "pending" || d.estado === "in_process")
@@ -264,7 +269,7 @@ export function DashboardOverview() {
     count: d.visitors,
   }))
   const totalDeviceVisitors = deviceData.reduce((a, b) => a + b.count, 0) || 1
-  const DEVICE_COLORS = ["var(--foreground)", "#A3D4EE", "#D9A07A"]
+  const DEVICE_COLORS = ["var(--primary)", "#A3D4EE", "#D9A07A"]
 
   // Current traffic slice (for area chart)
   const vals = visitCounts.length ? visitCounts : Array(range).fill(0)
@@ -329,7 +334,7 @@ export function DashboardOverview() {
   // Sparkline generator helper
   const renderSparkline = (data: number[], color: string, id: string) => {
     const min = Math.min(...data)
-    const max = Math.max(...data)
+    const max = Math.max(...data, 1)
     const count = data.length
     const pts = data.map((v, i) => [i * (96 / (count - 1)), 32 - ((v - min) / (max - min || 1)) * 26])
     const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ")
@@ -350,12 +355,13 @@ export function DashboardOverview() {
     )
   }
 
-  const renderSparkBars = (data: number[], color: string) => {
-    const max = Math.max(...data)
+  const renderSparkBars = (data: number[], color: string, title?: string) => {
+    const max = Math.max(...data, 1)
     const count = data.length
     const w = 96 / count
     return (
       <svg className="w-24 h-9 shrink-0" viewBox="0 0 96 36">
+        {title && <title>{title}</title>}
         {data.map((v, i) => {
           const h = Math.max(2, (v / max) * 32)
           return (
@@ -448,7 +454,7 @@ export function DashboardOverview() {
             </a>
             <a
               href="/avisos"
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium bg-foreground text-background hover:opacity-90 transition-opacity min-w-0"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity min-w-0"
             >
               <PlusIcon className="size-3.5 shrink-0" />
               <span className="truncate">Publicar aviso</span>
@@ -475,7 +481,7 @@ export function DashboardOverview() {
             {analyticsLoading ? (
               <Skeleton className="w-24 h-9" />
             ) : (
-              renderSparkline(visitCounts.slice(-14).length ? visitCounts.slice(-14) : [0,0], "currentColor", "sp1")
+              renderSparkline(visitCounts.slice(-14).length ? visitCounts.slice(-14) : [0,0], "var(--primary)", "sp1")
             )}
           </div>
           <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
@@ -505,7 +511,7 @@ export function DashboardOverview() {
             ) : (
               renderSparkline(
                 visitCounts.slice(-14).length ? visitCounts.slice(-14).map((v) => v * 1.5 + 1) : [0,0],
-                "currentColor",
+                "var(--primary)",
                 "sp2"
               )
             )}
@@ -567,7 +573,7 @@ export function DashboardOverview() {
             {dbLoading ? (
               <Skeleton className="w-24 h-9" />
             ) : (
-              renderSparkBars([1, 0, 2, 0, 1, 3, 0, 1, 0, 2, 1, 0, 1, 2], "currentColor")
+              renderSparkBars(mensajesPorDia, "var(--primary)", "Mensajes por día, últimos 14 días")
             )}
           </div>
           <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
@@ -760,7 +766,7 @@ export function DashboardOverview() {
                     {/* Barra de meta */}
                     <div className="mt-4">
                       <div className="h-2.5 bg-muted rounded-full overflow-hidden flex">
-                        <div style={{ width: `${Math.round(pctMeta * 0.65)}%` }} className="h-full bg-foreground" />
+                        <div style={{ width: `${Math.round(pctMeta * 0.65)}%` }} className="h-full bg-primary" />
                         <div style={{ width: `${Math.round(pctMeta * 0.35)}%` }} className="h-full bg-[#D9A07A]" />
                       </div>
                       <div className="flex justify-between text-xs text-muted-foreground mt-2">
@@ -775,7 +781,7 @@ export function DashboardOverview() {
                     <div className="mt-5">
                       <div className="flex items-center gap-4 text-xs text-muted-foreground mb-2">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-xs bg-foreground inline-block" /> Mensuales
+                          <span className="size-2 rounded-xs bg-primary inline-block" /> Mensuales
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <span className="size-2 rounded-xs bg-[#D9A07A] inline-block" /> Puntuales
@@ -803,7 +809,7 @@ export function DashboardOverview() {
                           const hP = maxDonMonth > 0 ? (d.pun / maxDonMonth) * 120 : 0
                           return (
                             <g key={d.label + i}>
-                              <rect x={x} y={138 - hM} width={bw} height={hM} fill="currentColor" rx="3" />
+                              <rect x={x} y={138 - hM} width={bw} height={hM} fill="var(--primary)" rx="3" />
                               {hP > 0 && <rect x={x} y={138 - hM - hP - 2} width={bw} height={hP} fill="#D9A07A" rx="3" />}
                               <text
                                 x={x + bw / 2}
@@ -859,7 +865,7 @@ export function DashboardOverview() {
                       {/* Donut SVG – arcos calculados dinámicamente */}
                       {(() => {
                         const CIRC = 2 * Math.PI * 44
-                        const COLORS = ["currentColor", "#D9A07A", "#A3D4EE", "#7DC9A4", "#E8A87C"]
+                        const COLORS = ["var(--primary)", "#D9A07A", "#A3D4EE", "#7DC9A4", "#E8A87C"]
                         let offset = 0
                         return (
                           <svg className="size-24 shrink-0" viewBox="0 0 110 110">
@@ -895,7 +901,7 @@ export function DashboardOverview() {
                           <li className="text-muted-foreground">Sin datos</li>
                         ) : (
                           metodosPago.slice(0, 4).map((m, i) => {
-                            const COLORS_LIST = ["bg-foreground", "bg-[#D9A07A]", "bg-[#A3D4EE]", "bg-[#7DC9A4]"]
+                            const COLORS_LIST = ["bg-primary", "bg-[#D9A07A]", "bg-[#A3D4EE]", "bg-[#7DC9A4]"]
                             return (
                               <li key={m.name} className="flex items-center justify-between gap-1">
                                 <span className="flex items-center gap-1.5 truncate text-muted-foreground">
@@ -1005,13 +1011,13 @@ export function DashboardOverview() {
                       x2={W}
                       y1={getY(mx * t)}
                       y2={getY(mx * t)}
-                      stroke="currentColor"
+                      stroke="var(--primary)"
                       strokeOpacity="0.1"
                       strokeDasharray={t === 1 ? undefined : "2 4"}
                     />
                   ))}
                   <path d={`${areaPathD} L${W} ${H - pb} L0 ${H - pb}Z`} fill="url(#ag)" />
-                  <path d={areaPathD} fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <path d={areaPathD} fill="none" stroke="var(--primary)" strokeWidth="1.8" />
                   {labelIndices.map((idx, k) => (
                     <text
                       key={idx}
@@ -1019,7 +1025,7 @@ export function DashboardOverview() {
                       y={H - 6}
                       textAnchor={k === 0 ? "start" : k === labelIndices.length - 1 ? "end" : "middle"}
                       fontSize="10"
-                      fill="currentColor"
+                      fill="var(--primary)"
                       opacity="0.55"
                     >
                       {getLabelDate(idx)}
@@ -1066,7 +1072,7 @@ export function DashboardOverview() {
       </div>
 
       {/* 4 Mini Gráficos (Grid 4 cols) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Páginas más visitadas - datos reales */}
         <div className="border border-border rounded-xl p-4 bg-card">
           <h4 className="text-xs font-semibold tracking-tight mb-3">Páginas más visitadas</h4>
@@ -1173,53 +1179,6 @@ export function DashboardOverview() {
           )}
         </div>
 
-        {/* Velocidad del sitio */}
-        <div className="border border-border rounded-xl p-4 bg-card">
-          <h4 className="text-xs font-semibold tracking-tight mb-3">Velocidad del sitio</h4>
-          <div className="flex items-center gap-3 mb-3">
-            <svg className="size-16 shrink-0" viewBox="0 0 78 78">
-              <circle cx="39" cy="39" r="32" fill="none" stroke="currentColor" strokeWidth="6" strokeOpacity="0.1" />
-              <circle
-                cx="39"
-                cy="39"
-                r="32"
-                fill="none"
-                stroke="#7DC9A4"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${(2 * Math.PI * 32 * 94) / 100} ${2 * Math.PI * 32}`}
-                transform="rotate(-90 39 39)"
-              />
-              <text x="39" y="44" textAnchor="middle" fontSize="16" fontWeight="600" fill="currentColor">
-                94
-              </text>
-            </svg>
-            <div>
-              <b className="block text-xs font-medium text-foreground">Excelente</b>
-              <p className="text-[11px] text-muted-foreground">Métricas de rendimiento web</p>
-            </div>
-          </div>
-          <ul className="space-y-1.5 text-xs border-t border-border/50 pt-2">
-            <li className="flex items-center justify-between py-0.5">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-[#7DC9A4]" /> Carga principal (LCP)
-              </span>
-              <b className="font-medium tabular-nums">1,8 s</b>
-            </li>
-            <li className="flex items-center justify-between py-0.5">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-[#7DC9A4]" /> Respuesta (INP)
-              </span>
-              <b className="font-medium tabular-nums">112 ms</b>
-            </li>
-            <li className="flex items-center justify-between py-0.5">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-[#D9A07A]" /> Estabilidad (CLS)
-              </span>
-              <b className="font-medium tabular-nums">0,11</b>
-            </li>
-          </ul>
-        </div>
       </div>
 
       {/* Grid 2 Columnas: Mensajes (span 7) + Agenda/Avisos (span 5) */}

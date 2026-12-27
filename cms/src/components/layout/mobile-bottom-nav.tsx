@@ -17,8 +17,10 @@ import {
   XIcon,
   SunIcon,
   MoonIcon,
-} from "lucide-react"
+  NewspaperIcon,
+} from "@/components/icons"
 import { logout } from "@/lib/auth"
+import { getPublicWebUrl } from "@/lib/config"
 import { setTheme } from "@/components/layout/nav-user"
 
 interface MobileBottomNavProps {
@@ -77,6 +79,7 @@ export function MobileBottomNav({ currentPath = "/" }: MobileBottomNavProps) {
   ]
 
   const moreItems = [
+    { title: "Blog", href: "/blog", icon: NewspaperIcon },
     { title: "Horarios y Misas", href: "/horarios", icon: ClockIcon },
     { title: "Comunidad y Grupos", href: "/comunidad", icon: UsersIcon },
     { title: "Galería de Fotos", href: "/galeria", icon: ImageIcon },
@@ -231,7 +234,7 @@ export function MobileBottomNav({ currentPath = "/" }: MobileBottomNavProps) {
             {/* Footer / Logout */}
             <div className="pt-2 border-t border-border flex items-center justify-between">
               <a
-                href="http://localhost:4321"
+                href={getPublicWebUrl()}
                 target="_blank"
                 rel="noreferrer"
                 className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 py-2 px-2"
@@ -242,9 +245,10 @@ export function MobileBottomNav({ currentPath = "/" }: MobileBottomNavProps) {
 
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setDrawerOpen(false)
-                  logout()
+                  await logout()
+                  window.location.replace("/login")
                 }}
                 className="text-xs text-destructive hover:bg-destructive/10 flex items-center gap-1.5 py-2 px-3 rounded-lg font-medium cursor-pointer"
               >

@@ -40,7 +40,7 @@ import {
   Loader2Icon,
   FileTextIcon,
   ExternalLinkIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   fetchBlogFromDb,
   addBlogPost,

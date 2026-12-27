@@ -60,6 +60,7 @@
     --chart-3: #A3D4EE;
     --chart-4: #D9A07A;
     --chart-5: #7DC9A4;
+
   }
 
   .dark {
@@ -112,6 +113,7 @@
     --chart-3: #A3D4EE;
     --chart-4: #D9A07A;
     --chart-5: #7DC9A4;
+
   }
 
   * {
@@ -230,4 +232,15 @@
 .dark .b-mut {
   background: rgba(255, 255, 255, 0.06);
   color: #878787;
+}
+
+/* El menú lateral puede tener otro color de fondo: sus textos se adaptan.
+   Los valores los genera src/lib/branding.ts */
+[data-sidebar="sidebar"] {
+  --foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-muted);
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+  --muted: var(--sidebar-accent);
+  --border: var(--sidebar-border);
 }

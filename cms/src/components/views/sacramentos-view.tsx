@@ -53,7 +53,7 @@ import {
   EllipsisVerticalIcon,
   Edit3Icon,
   Trash2Icon,
-} from "lucide-react"
+} from "@/components/icons"
 
 const CATEGORIAS_SACRAMENTO = [
   { value: "sacramento", label: "Sacramento" },

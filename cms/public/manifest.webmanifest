@@ -1,18 +1,24 @@
 {
-  "name": "Altario CMS",
-  "short_name": "Altario",
+  "name": "Parroquia Santa María de la Ayuda",
+  "short_name": "Santa María",
   "description": "Panel de Administración Parroquial",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
+  "background_color": "#FFFFFF",
   "theme_color": "#18181b",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/img/icono.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icono-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "screenshots": []

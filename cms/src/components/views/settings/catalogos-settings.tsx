@@ -37,7 +37,7 @@ import {
   Edit3Icon,
   EllipsisVerticalIcon,
   RotateCcwIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   getCatalog,
   addCatalogItem,
@@ -280,7 +280,7 @@ export function CatalogosSettings() {
         <div className="relative w-full sm:w-72">
           <SearchIcon className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar por nombre o código..."
+            placeholder="Buscar..."
             className="pl-8"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -306,8 +306,6 @@ export function CatalogosSettings() {
                     <TableHeader>
                       <TableRow className="bg-muted/30 hover:bg-muted/30">
                         <TableHead className="px-4">Nombre</TableHead>
-                        <TableHead className="px-4">Código</TableHead>
-                        <TableHead className="px-4 hidden md:table-cell">Descripción</TableHead>
                         <TableHead className="px-4">Estado</TableHead>
                         <TableHead className="text-right px-4"></TableHead>
                       </TableRow>
@@ -319,14 +317,11 @@ export function CatalogosSettings() {
                           className="cursor-pointer"
                           onClick={() => handleOpenEdit(item)}
                         >
-                          <TableCell className="px-4 py-3 font-medium text-sm">
+                          <TableCell className="px-4 py-3 font-medium text-sm whitespace-normal">
                             {item.nombre}
-                          </TableCell>
-                          <TableCell className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                            {item.codigo}
-                          </TableCell>
-                          <TableCell className="px-4 py-3 hidden md:table-cell text-sm text-muted-foreground max-w-xs truncate">
-                            {item.descripcion || "—"}
+                            {item.descripcion && (
+                              <span className="block text-xs font-normal text-muted-foreground mt-0.5">{item.descripcion}</span>
+                            )}
                           </TableCell>
                           <TableCell className="px-4 py-3">
                             {item.activo ? (
@@ -392,9 +387,6 @@ export function CatalogosSettings() {
                         <div>
                           <span className="font-semibold text-sm text-foreground block">
                             {item.nombre}
-                          </span>
-                          <span className="font-mono text-[11px] text-muted-foreground block">
-                            {item.codigo}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -508,7 +500,7 @@ export function CatalogosSettings() {
                     onClick={() => setActivo(true)}
                     className={`flex items-center gap-2 p-3 rounded-lg border text-start transition-all cursor-pointer ${
                       activo
-                        ? "border-emerald-500/60 bg-emerald-500/5 ring-1 ring-emerald-500/30 font-medium text-foreground"
+                        ? "border-emerald-500/60 bg-emerald-500/5 font-medium text-foreground"
                         : "border-border bg-card hover:bg-accent/40 text-muted-foreground"
                     }`}
                   >
@@ -521,7 +513,7 @@ export function CatalogosSettings() {
                     onClick={() => setActivo(false)}
                     className={`flex items-center gap-2 p-3 rounded-lg border text-start transition-all cursor-pointer ${
                       !activo
-                        ? "border-muted-foreground/50 bg-muted/40 ring-1 ring-muted-foreground/30 font-medium text-foreground"
+                        ? "border-muted-foreground/50 bg-muted/40 font-medium text-foreground"
                         : "border-border bg-card hover:bg-accent/40 text-muted-foreground"
                     }`}
                   >

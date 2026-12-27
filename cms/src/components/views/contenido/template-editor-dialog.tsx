@@ -31,7 +31,7 @@ import {
   RotateCcwIcon,
   RefreshCwIcon,
   InfoIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { extractVariables, renderTemplate, buildFullHtmlDocument, type VariableDefinicion } from "@/lib/html-template-engine"
 import type { ContenidoPlantillaItem } from "@/lib/data-store"
 import { cn } from "@/lib/utils"
@@ -700,7 +700,7 @@ export function TemplateEditorDialog({
                             className={cn(
                               "p-2.5 rounded-lg border text-left transition-all cursor-pointer",
                               isSelected
-                                ? "border-primary bg-primary/5 ring-1 ring-primary"
+                                ? "border-primary bg-primary/5"
                                 : "border-border hover:bg-muted/50"
                             )}
                           >

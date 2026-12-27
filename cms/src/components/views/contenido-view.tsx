@@ -43,7 +43,7 @@ import {
   ChevronDownIcon,
   SlidersHorizontalIcon,
   RotateCcwIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   fetchContenidoPlantillasFromDb,
   addContenidoPlantilla,
@@ -298,7 +298,7 @@ function PlacaCard({
   }
 
   return (
-    <Card className="overflow-hidden border border-border">
+    <Card className="overflow-hidden">
       <CardContent className="p-3 flex flex-col gap-2.5">
         {/* Isolated HTML Preview (100% data-driven from DB) */}
         <HtmlCardPreview
@@ -588,7 +588,7 @@ export function ContenidoView() {
               {/* Skeleton Grid */}
               <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 items-start">
                 {Array.from({ length: 8 }).map((_, i) => (
-                  <Card key={i} className="overflow-hidden border border-border">
+                  <Card key={i} className="overflow-hidden">
                     <CardContent className="p-3 flex flex-col gap-2.5">
                       <Skeleton className="w-full aspect-[4/5] rounded-md" />
                       <div className="flex items-center justify-between gap-1.5 pt-0.5">

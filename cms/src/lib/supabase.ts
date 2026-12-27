@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Horario, Aviso, FotoGaleria, MensajeContacto } from '../types/database';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './constants';
 
 const supabaseUrl = SUPABASE_URL;
@@ -14,62 +13,28 @@ export const isSupabaseConfigured = (): boolean => {
   );
 };
 
+export const REMEMBER_KEY = 'altario:recordar-sesion';
+
+const isBrowser = typeof window !== 'undefined';
+
+/** Guarda la sesión en el equipo o solo en la pestaña, según «Mantener la sesión». */
+const sessionStore = {
+  getItem: (key: string) => localStorage.getItem(key) ?? sessionStorage.getItem(key),
+  setItem: (key: string, value: string) => {
+    const remember = localStorage.getItem(REMEMBER_KEY) !== '0';
+    (remember ? sessionStorage : localStorage).removeItem(key);
+    (remember ? localStorage : sessionStorage).setItem(key, value);
+  },
+  removeItem: (key: string) => {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  },
+};
+
 export const supabase = isSupabaseConfigured()
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: isBrowser
+        ? { storage: sessionStore, detectSessionInUrl: false }
+        : { persistSession: false, autoRefreshToken: false },
+    })
   : null;
-
-export async function getAdminHorarios(): Promise<Horario[]> {
-  if (!supabase) return [];
-  try {
-    const { data, error } = await supabase.from('horarios').select('*').order('orden');
-    if (error) {
-      console.error('[DB] Error getAdminHorarios:', error);
-      return [];
-    }
-    return (data || []) as Horario[];
-  } catch {
-    return [];
-  }
-}
-
-export async function getAdminAvisos(): Promise<Aviso[]> {
-  if (!supabase) return [];
-  try {
-    const { data, error } = await supabase.from('avisos').select('*').order('fecha', { ascending: false });
-    if (error) {
-      console.error('[DB] Error getAdminAvisos:', error);
-      return [];
-    }
-    return (data || []) as Aviso[];
-  } catch {
-    return [];
-  }
-}
-
-export async function getAdminMensajes(): Promise<MensajeContacto[]> {
-  if (!supabase) return [];
-  try {
-    const { data, error } = await supabase.from('mensajes_contacto').select('*').order('created_at', { ascending: false });
-    if (error) {
-      console.error('[DB] Error getAdminMensajes:', error);
-      return [];
-    }
-    return (data || []) as MensajeContacto[];
-  } catch {
-    return [];
-  }
-}
-
-export async function getAdminGaleria(): Promise<FotoGaleria[]> {
-  if (!supabase) return [];
-  try {
-    const { data, error } = await supabase.from('galeria').select('*').order('orden');
-    if (error) {
-      console.error('[DB] Error getAdminGaleria:', error);
-      return [];
-    }
-    return (data || []) as FotoGaleria[];
-  } catch {
-    return [];
-  }
-}
