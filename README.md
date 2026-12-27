@@ -14,69 +14,71 @@
 
 ---
 
-## 🚀 Inicio Rápido Local
+## 🚀 Inicio rápido local
 
-### 1. Instalar dependencias
 ```bash
-npm install
+npm --prefix web install && npm --prefix cms install
+cp .env.example web/.env && cp .env.example cms/.env   # completar los valores
+npm run dev:web   # sitio público, http://localhost:4321
+npm run dev:cms   # panel, http://localhost:4322
 ```
 
-### 2. Iniciar el servidor de desarrollo
-```bash
-npm run dev
-```
-La aplicación estará disponible en `http://localhost:4321`.
+`npm run check`, `npm run typecheck` y `npm run build` revisan las dos aplicaciones.
 
 ---
 
-## 🔌 Conexión con Supabase
-
-### Paso 1: Crear las tablas en Supabase
-1. Ingresa a tu panel de control en [Supabase](https://supabase.com).
-2. Ve a la sección **SQL Editor**.
-3. Abre el archivo `supabase/schema.sql` de este proyecto, copia su contenido y presiona **Run**.
-
-### Paso 2: Configurar variables de entorno
-1. Crea un archivo `.env` en la raíz copiando el archivo de ejemplo:
-   ```bash
-   cp .env.example .env
-   ```
-2. En Supabase ve a **Project Settings -> API** y copia las claves:
-   ```env
-   PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-   PUBLIC_SUPABASE_ANON_KEY=tu-anon-public-key-aqui
-   ```
-3. Reinicia tu servidor `npm run dev`. ¡Listo! Ahora los datos se leen directamente de tu base de datos en Supabase.
-
----
-
-## 📂 Estructura del Proyecto
+## 📂 Estructura
 
 ```text
 altario/
-├── supabase/
-│   └── schema.sql         # Script SQL con tablas, RLS e índices
-├── src/
-│   ├── components/
-│   │   ├── Header.astro       # Barra de navegación e identidad
-│   │   ├── Hero.astro         # Bienvenida y acceso rápido
-│   │   ├── HorariosList.astro # Feature central de horarios con filtros
-│   │   └── Footer.astro       # Ubicación, secretaría y contacto
-│   ├── layouts/
-│   │   └── Layout.astro       # Layout HTML con SEO y metadatos
-│   ├── lib/
-│   │   └── supabase.ts        # Cliente Supabase, helpers y mock fallback
-│   ├── styles/
-│   │   └── global.css         # Sistema de diseño y tokens CSS
-│   ├── types/
-│   │   └── database.ts        # Tipos TypeScript de Supabase y Horarios
-│   └── pages/
-│       └── index.astro        # Landing page del módulo Website
-├── .env.example
-├── astro.config.mjs
-├── package.json
-└── tsconfig.json
+├── web/        # Sitio público (Astro) y funciones de donaciones en web/api/
+├── cms/        # Panel de administración (Astro + React) y sus funciones en cms/api/
+└── supabase/   # Esquema, migraciones y datos iniciales
 ```
+
+---
+
+## 🔐 Seguridad
+
+- Las cuentas del panel están en **Supabase Auth**; `usuarios_cms` guarda el nombre, el rol y el estado.
+- Los permisos se aplican en la base (RLS): `admin` todo, `editor` contenido, `viewer` solo lectura.
+- `configuracion` es pública. Las credenciales van en `configuracion_privada`, que solo lee un administrador.
+- Las credenciales no se editan en el panel: van en las variables de Vercel (`MERCADO_PAGO_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `RESEND_API_KEY`) o, si faltan, en `configuracion_privada`. Dominio, Public Key de Mercado Pago, remitente de los correos, Google Analytics y Search Console se cambian en la tabla `configuracion`.
+- `SUPABASE_SERVICE_ROLE_KEY` se usa únicamente en `web/api/` y `cms/api/`.
+
+### Entrar al panel en local
+
+El panel local usa la base de Supabase que indica `cms/.env`: los cambios que se hacen ahí son reales.
+
+1. Tener ejecutada la migración `20261226_1_auth_preparacion.sql`.
+2. En Supabase, **Authentication → Users → Add user**: tu correo, una contraseña y *Auto Confirm User*.
+3. En el SQL Editor, vincular esa cuenta con tu usuario del panel (el correo ya tiene que estar en `usuarios_cms`):
+
+```sql
+update public.usuarios_cms u
+set auth_user_id = a.id, activado_at = now()
+from auth.users a
+where lower(a.email) = lower(u.email) and lower(u.email) = lower('tu-correo@ejemplo.org')
+returning u.email, u.rol, u.status;
+```
+
+4. Entrar en `http://localhost:4322/login`.
+
+Para probar invitaciones o **¿La olvidaste?** en local hacen falta además `SUPABASE_SERVICE_ROLE_KEY` en `cms/.env` y la clave de Resend.
+
+### Base de datos nueva
+
+En el SQL Editor de Supabase ejecutar `schema.sql`, `seed.sql`, las migraciones de septiembre y `20261226_1_auth_preparacion.sql`. Después, seguir desde el paso 2 de abajo.
+
+### Pasar una instalación existente a Supabase Auth
+
+1. Hacer una copia de la base y ejecutar `supabase/migrations/20261226_1_auth_preparacion.sql`. No interrumpe nada.
+2. En Supabase, **Authentication**: desactivar el registro público (*Allow new users to sign up*), poner el largo mínimo de contraseña en 8 y ajustar el vencimiento de los enlaces de correo (*Email OTP expiration*, hasta 24 h).
+3. En Vercel, agregar `SUPABASE_SERVICE_ROLE_KEY` a `altario-web` y `altario-cms`, y `CMS_URL` a `altario-cms`.
+4. Publicar la web y el CMS.
+5. Entrar al panel con **¿La olvidaste?** para crear la contraseña nueva. Cada persona del equipo hace lo mismo: las contraseñas anteriores no se conservan.
+6. Con un administrador adentro, ejecutar `supabase/migrations/20261226_2_auth_cierre.sql`. **Recién acá se cierran los accesos abiertos.** La consulta final no debe devolver filas.
+7. Reemplazar las credenciales que estuvieron expuestas: token de Vercel, clave de Resend, Access Token y secreto del webhook de Mercado Pago.
 
 ---
 
@@ -90,9 +92,4 @@ altario/
 
 ## 🚀 Despliegue en Vercel
 
-1. Sube este repositorio a GitHub / GitLab.
-2. Inicia sesión en [Vercel](https://vercel.com) e importa el proyecto.
-3. En la configuración del proyecto en Vercel, agrega las dos Variables de Entorno:
-   - `PUBLIC_SUPABASE_URL`
-   - `PUBLIC_SUPABASE_ANON_KEY`
-4. Presiona **Deploy**. Vercel compilará el sitio y te entregará una URL con certificado SSL gratuito.
+Son dos proyectos: `altario-web` (carpeta `web/`) y `altario-cms` (carpeta `cms/`). Las variables de cada uno están en `.env.example`.

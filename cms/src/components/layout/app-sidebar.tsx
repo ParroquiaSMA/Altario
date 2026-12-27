@@ -24,9 +24,11 @@ import {
   BookOpenIcon,
   UsersIcon,
   HeartHandshakeIcon,
-  PaletteIcon,
   NewspaperIcon,
-} from "lucide-react"
+} from "@/components/icons"
+import { BrandLogo } from "@/components/common/brand-logo"
+import { useBranding } from "@/lib/branding"
+import { getPublicWebUrl } from "@/lib/config"
 
 const NAV_MAIN = [
   { title: "Dashboard", url: "/", icon: <LayoutDashboardIcon /> },
@@ -41,22 +43,8 @@ const NAV_SITIO_WEB = [
   { name: "Sacramentos", url: "/sacramentos", icon: <BookOpenIcon /> },
   { name: "Comunidad", url: "/comunidad", icon: <UsersIcon /> },
   { name: "Donaciones", url: "/donaciones", icon: <HeartHandshakeIcon /> },
-  { name: "Contenido", url: "/contenido", icon: <PaletteIcon /> },
   { name: "Ajustes web", url: "/settings-web", icon: <LayoutTemplate /> },
 ]
-
-import { getLocalConfig } from "@/lib/config"
-
-function getPublicWebUrl(): string {
-  if (typeof window !== "undefined") {
-    const config = getLocalConfig()
-    const dom = config?.dominio?.dominio_web
-    if (dom) {
-      return dom.startsWith("http") ? dom : `https://${dom}`
-    }
-  }
-  return "https://santamariadelaayuda.org"
-}
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   currentPath?: string
@@ -68,6 +56,7 @@ export function AppSidebar({
   user,
   ...props
 }: AppSidebarProps) {
+  const { nombre, logo_url, solo_logo } = useBranding()
   const [webUrl, setWebUrl] = React.useState("https://santamariadelaayuda.org")
 
   React.useEffect(() => {
@@ -89,14 +78,25 @@ export function AppSidebar({
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" tooltip="Altario" render={<a href="/" />}>
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground text-background text-sm font-bold">
-                A
-              </div>
-              <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-semibold">Altario</span>
-                <span className="truncate text-xs text-muted-foreground">Santa María de la Ayuda</span>
-              </div>
+            <SidebarMenuButton size="lg" tooltip={nombre} render={<a href="/" />}>
+              {solo_logo ? (
+                <>
+                  <img
+                    src={logo_url}
+                    alt={nombre}
+                    className="h-10 max-w-full object-contain object-left group-data-[collapsible=icon]:hidden"
+                  />
+                  <BrandLogo className="size-8 hidden group-data-[collapsible=icon]:block" />
+                </>
+              ) : (
+                <>
+                  <BrandLogo className="size-8 bg-primary text-primary-foreground text-sm" />
+                  <div className="grid flex-1 text-start text-sm leading-tight">
+                    <span className="truncate font-semibold">{nombre}</span>
+                    <span className="truncate text-xs text-muted-foreground">Panel de administración</span>
+                  </div>
+                </>
+              )}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

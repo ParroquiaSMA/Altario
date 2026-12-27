@@ -28,7 +28,7 @@ import {
   SearchIcon,
   Trash2Icon,
   EllipsisVerticalIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { getFotos, fetchFotosFromDb, addFoto, deleteFoto, type FotoItem } from "@/lib/data-store"
 import { fetchCatalogFromDb, type CatalogOption } from "@/lib/catalog"
 import { ImageUpload } from "@/components/ui/image-upload"

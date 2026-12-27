@@ -1,11 +1,12 @@
 ---
 import '../styles/global.css';
+import { BRANDING_CACHE_KEY, DEFAULT_BRANDING, THEME_STYLE_ID, buildThemeCss } from '@/lib/branding';
 
 interface Props {
   title?: string;
 }
 
-const { title = 'Altario CMS — Panel de Administración' } = Astro.props;
+const { title = 'Panel de administración' } = Astro.props;
 ---
 
 <!doctype html>
@@ -13,18 +14,18 @@ const { title = 'Altario CMS — Panel de Administración' } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>{title}</title>
+    <title>{`${title} — ${DEFAULT_BRANDING.nombre}`}</title>
     
     <!-- PWA & Mobile Web App Meta Tags -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="icon" href="/img/icono.png" />
+    <link rel="apple-touch-icon" href="/img/icono.png" />
     <meta name="theme-color" content="#18181b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Altario" />
+    <meta name="apple-mobile-web-app-title" content={DEFAULT_BRANDING.nombre} />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="application-name" content="Altario" />
+    <meta name="application-name" content={DEFAULT_BRANDING.nombre} />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,6 +33,14 @@ const { title = 'Altario CMS — Panel de Administración' } = Astro.props;
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Geist:wght@100..900&family=Inter:wght@100..900&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap"
       rel="stylesheet"
     />
+    <style is:inline id={THEME_STYLE_ID} set:html={buildThemeCss(DEFAULT_BRANDING)}></style>
+    <script is:inline define:vars={{ BRANDING_CACHE_KEY, THEME_STYLE_ID }}>
+      // Colores del panel de la última visita, antes de pintar la página
+      try {
+        const cached = JSON.parse(localStorage.getItem(BRANDING_CACHE_KEY) || 'null');
+        if (cached?.css) document.getElementById(THEME_STYLE_ID).textContent = cached.css;
+      } catch (e) {}
+    </script>
     <script is:inline>
       (function() {
         try {

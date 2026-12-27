@@ -23,5 +23,3 @@ alter table public.blog_posts enable row level security;
 create policy "Lectura pública de blog publicado"
   on public.blog_posts for select using (publicado = true);
 
-create policy "Acceso total blog para CMS"
-  on public.blog_posts for all using (true) with check (true);

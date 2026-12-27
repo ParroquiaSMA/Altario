@@ -11,7 +11,7 @@ import {
   Trash2Icon,
   Loader2Icon,
   RefreshCwIcon,
-} from "lucide-react"
+} from "@/components/icons"
 
 export interface ImageUploadProps {
   value?: string
@@ -141,6 +141,17 @@ export function ImageUpload({
 
       {/* 3. Main Body Container with stable height */}
       <div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            handleFileSelect(e.target.files?.[0])
+            e.target.value = ""
+          }}
+        />
+
         {/* If Image is Active: Show Compact Sleek Preview Box */}
         {hasImage ? (
           <div className="relative w-full rounded-lg border bg-muted/10 overflow-hidden flex flex-col h-28">
@@ -204,14 +215,6 @@ export function ImageUpload({
                 : "border-border hover:border-foreground/30 hover:bg-muted/30"
             } ${disabled || isUploading ? "opacity-60 pointer-events-none" : ""}`}
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => handleFileSelect(e.target.files?.[0])}
-            />
-
             {isUploading ? (
               <div className="flex flex-col items-center gap-1.5">
                 <Loader2Icon className="size-4.5 text-muted-foreground animate-spin" />

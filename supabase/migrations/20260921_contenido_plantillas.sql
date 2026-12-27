@@ -23,9 +23,6 @@ alter table public.contenido_plantillas enable row level security;
 create policy "Lectura de plantillas de contenido"
   on public.contenido_plantillas for select using (true);
 
-create policy "Escritura de plantillas de contenido"
-  on public.contenido_plantillas for all using (true);
-
 -- INSERT O ACTUALIZACIÓN DE LAS 20 PLANTILLAS
 insert into public.contenido_plantillas (slug, nombre, descripcion, categoria, ancho_base, alto_base, html_template, variables, activo, orden)
 values

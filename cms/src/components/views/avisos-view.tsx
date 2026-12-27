@@ -34,7 +34,7 @@ import {
   Trash2Icon,
   Edit3Icon,
   EllipsisVerticalIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   getAvisos,
   fetchAvisosFromDb,

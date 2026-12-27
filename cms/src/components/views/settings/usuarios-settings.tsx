@@ -2,18 +2,16 @@
 
 import * as React from "react"
 import {
-  getUsers,
-  fetchUsersFromDb,
-  fetchResetTokensFromDb,
-  addUserAsync,
-  updateUser,
+  MIN_PASSWORD_LENGTH,
+  createUser,
   deleteUser,
-  changeUserPassword,
-  createOrRenewInvitation,
-  getUserInviteStatus,
+  fetchUsers,
   getSession,
+  inviteUser,
+  setUserPassword,
+  updateUser,
   type CMSUser,
-  type PasswordResetRecord,
+  type InviteResult,
 } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,8 +58,7 @@ import {
   SendIcon,
   RefreshCwIcon,
   CheckIcon,
-} from "lucide-react"
-import { sendWelcomeEmail } from "@/lib/email"
+} from "@/components/icons"
 
 const ROLES: { value: CMSUser["rol"]; label: string; desc: string }[] = [
   { value: "admin", label: "Administrador", desc: "Acceso completo a todo el panel" },
@@ -69,20 +66,10 @@ const ROLES: { value: CMSUser["rol"]; label: string; desc: string }[] = [
   { value: "viewer", label: "Solo lectura", desc: "Solo puede ver el contenido" },
 ]
 
-function formatInviteExpiration(expiresAt: number): string {
-  const diffMs = expiresAt - Date.now()
-  if (diffMs <= 0) return "Venció"
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
-  if (diffHours < 24) {
-    return diffHours <= 1 ? "Expira en 1 hora" : `Expira en ${diffHours} h`
-  }
-  const diffDays = Math.ceil(diffHours / 24)
-  return diffDays === 1 ? "Expira mañana" : `Expira en ${diffDays} días`
-}
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Error desconocido")
 
 export function UsuariosSettings() {
   const [users, setUsers] = React.useState<CMSUser[]>([])
-  const [tokens, setTokens] = React.useState<PasswordResetRecord[]>([])
   const [currentUserId, setCurrentUserId] = React.useState<string | null>(null)
   const [searchTerm, setSearchTerm] = React.useState("")
 
@@ -124,22 +111,48 @@ export function UsuariosSettings() {
 
   const refresh = React.useCallback(async () => {
     try {
-      const [uData, tData] = await Promise.all([
-        fetchUsersFromDb().catch(() => getUsers()),
-        fetchResetTokensFromDb().catch(() => []),
-      ])
-      setUsers(uData)
-      setTokens(tData)
-    } catch {
-      setUsers(getUsers())
+      setUsers(await fetchUsers())
+    } catch (err) {
+      setActionFeedback({ ok: false, msg: `No se pudieron cargar los usuarios: ${errorMessage(err)}` })
     }
   }, [])
 
   React.useEffect(() => {
     refresh()
-    const session = getSession()
-    if (session) setCurrentUserId(session.userId)
+    getSession().then((session) => setCurrentUserId(session?.userId ?? null)).catch(() => {})
   }, [refresh])
+
+  /** Ejecuta un cambio, avisa si falla y recarga la lista. */
+  const run = async (action: () => Promise<unknown>) => {
+    setActionFeedback(null)
+    try {
+      await action()
+      return true
+    } catch (err) {
+      setActionFeedback({ ok: false, msg: errorMessage(err) })
+      return false
+    } finally {
+      await refresh()
+    }
+  }
+
+  const showInvite = (nombre: string, email: string, invite: InviteResult, wantedEmail: boolean) => {
+    if (invite.emailSent) {
+      setActionFeedback({ ok: true, msg: `Le enviamos a ${email} un enlace para crear su contraseña.` })
+    } else if (wantedEmail) {
+      setActionFeedback({
+        ok: false,
+        msg: `No se pudo enviar el correo (${invite.emailError}). Podés compartirle este enlace a ${nombre}:`,
+        link: invite.link,
+      })
+    } else {
+      setActionFeedback({
+        ok: true,
+        msg: `Compartí este enlace solo con ${nombre}: sirve una vez y permite crear su contraseña.`,
+        link: invite.link,
+      })
+    }
+  }
 
   const filtered = React.useMemo(() =>
     users.filter(
@@ -168,57 +181,16 @@ export function UsuariosSettings() {
     setAddError("")
     if (!addNombre.trim() || !addEmail.trim()) return
 
-    const emailExists = users.some((u) => u.email.toLowerCase() === addEmail.toLowerCase())
-    if (emailExists) {
-      setAddError("Ya existe un usuario con ese correo")
-      return
-    }
-
     setIsSubmittingAdd(true)
     try {
-      const nuevo = await addUserAsync({
-        nombre: addNombre.trim(),
-        email: addEmail.trim(),
-        rol: addRol,
-        status: "activo",
-      })
-
-      // Generar y persistir token de invitación seguro en Supabase
-      const inv = await createOrRenewInvitation(nuevo.id, addEmail.trim())
+      const nombre = addNombre.trim()
+      const email = addEmail.trim()
+      const invite = await createUser({ nombre, email, rol: addRol, enviar: sendWelcome })
       await refresh()
-
-      if (sendWelcome) {
-        const mailResult = await sendWelcomeEmail({
-          to: addEmail.trim(),
-          userName: addNombre.trim(),
-          userRole: addRol,
-          setupPasswordLink: inv.link,
-        })
-
-        if (mailResult.ok) {
-          setActionFeedback({
-            ok: true,
-            msg: `Usuario "${addNombre.trim()}" creado y correo de invitación enviado a ${addEmail.trim()} para definir su contraseña.`,
-            link: inv.link,
-          })
-        } else {
-          setActionFeedback({
-            ok: false,
-            msg: `Usuario creado, pero hubo un error al enviar el email (${mailResult.error || "Error de Resend"}). Podés compartirle el enlace directo:`,
-            link: inv.link,
-          })
-        }
-      } else {
-        setActionFeedback({
-          ok: true,
-          msg: `Usuario "${addNombre.trim()}" creado. Deberá configurar su contraseña al ingresar usando el siguiente enlace:`,
-          link: inv.link,
-        })
-      }
-
+      showInvite(nombre, email, invite, sendWelcome)
       setIsAddOpen(false)
-    } catch (err: any) {
-      setAddError(err?.message || "Error al crear el usuario.")
+    } catch (err) {
+      setAddError(errorMessage(err))
     } finally {
       setIsSubmittingAdd(false)
     }
@@ -226,67 +198,23 @@ export function UsuariosSettings() {
 
   const handleResendInvitation = async (user: CMSUser) => {
     setResendingUserId(user.id)
-    setActionFeedback(null)
-    try {
-      // 1. Generar o renovar token de 7 días persistido en Supabase
-      const inv = await createOrRenewInvitation(user.id, user.email)
-      await refresh()
-
-      // 2. Enviar email usando la plantilla institucional base
-      const mailResult = await sendWelcomeEmail({
-        to: user.email,
-        userName: user.nombre,
-        userRole: user.rol,
-        setupPasswordLink: inv.link,
-      })
-
-      if (mailResult.ok) {
-        setActionFeedback({
-          ok: true,
-          msg: `Invitación reenviada con éxito a ${user.email}. El enlace nuevo es válido por 7 días.`,
-          link: inv.link,
-        })
-      } else {
-        setActionFeedback({
-          ok: false,
-          msg: `Se renovó el enlace de invitación para ${user.nombre}, pero falló el envío del correo (${mailResult.error || "Error de correo"}). Podés compartirle este enlace directo:`,
-          link: inv.link,
-        })
-      }
-    } catch (err: any) {
-      setActionFeedback({
-        ok: false,
-        msg: `Error al reenviar invitación: ${err?.message || "Error desconocido"}`,
-      })
-    } finally {
-      setResendingUserId(null)
-    }
+    await run(async () => showInvite(user.nombre, user.email, await inviteUser(user.id, true), true))
+    setResendingUserId(null)
   }
 
-  const handleCopyInviteLink = async (user: CMSUser) => {
-    try {
-      const invite = getUserInviteStatus(user, tokens)
-      let linkToCopy = invite.link
-
-      // Si no tiene invitación o está vencida, renovar
-      if (!invite.hasInvite || invite.isExpired || !linkToCopy) {
-        const inv = await createOrRenewInvitation(user.id, user.email)
-        linkToCopy = inv.link
-        await refresh()
-      }
-
-      await navigator.clipboard.writeText(linkToCopy)
-      setCopiedUserId(user.id)
-      setTimeout(() => setCopiedUserId(null), 2500)
-      setActionFeedback({
-        ok: true,
-        msg: `Enlace copiado para ${user.nombre}. Podés enviárselo directamente por WhatsApp o chat.`,
-        link: linkToCopy,
-      })
-    } catch {
-      alert("No se pudo copiar el enlace al portapapeles.")
-    }
-  }
+  const handleCopyInviteLink = (user: CMSUser) =>
+    run(async () => {
+      const invite = await inviteUser(user.id, false)
+      showInvite(user.nombre, user.email, invite, false)
+      // Si el navegador no deja copiar, el enlace igual queda visible en el aviso.
+      await navigator.clipboard.writeText(invite.link).then(
+        () => {
+          setCopiedUserId(user.id)
+          setTimeout(() => setCopiedUserId(null), 2500)
+        },
+        () => {}
+      )
+    })
 
   const handleOpenEdit = (user: CMSUser) => {
     setEditingUser(user)
@@ -297,17 +225,18 @@ export function UsuariosSettings() {
     setIsEditOpen(true)
   }
 
-  const handleEdit = (e: React.FormEvent) => {
+  const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingUser || !editNombre.trim()) return
-    updateUser(editingUser.id, {
-      nombre: editNombre.trim(),
-      email: editEmail.trim(),
-      rol: editRol,
-      status: editStatus,
-    })
-    refresh()
     setIsEditOpen(false)
+    await run(() =>
+      updateUser(editingUser.id, {
+        nombre: editNombre.trim(),
+        email: editEmail.trim(),
+        rol: editRol,
+        status: editStatus,
+      })
+    )
   }
 
   const handleOpenPassword = (user: CMSUser) => {
@@ -316,28 +245,33 @@ export function UsuariosSettings() {
     setIsPasswordOpen(true)
   }
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
     setPasswordError("")
-    if (newPassword.length < 6) { setPasswordError("Mínimo 6 caracteres"); return }
-    if (newPassword !== confirmPassword) { setPasswordError("Las contraseñas no coinciden"); return }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      setPasswordError(`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`)
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Las contraseñas no coinciden")
+      return
+    }
     if (!editingUser) return
-    changeUserPassword(editingUser.id, newPassword)
-    setIsPasswordOpen(false)
+    try {
+      await setUserPassword(editingUser.id, newPassword)
+      setIsPasswordOpen(false)
+      setActionFeedback({ ok: true, msg: `Contraseña de ${editingUser.nombre} actualizada.` })
+      await refresh()
+    } catch (err) {
+      setPasswordError(errorMessage(err))
+    }
   }
 
-  const handleToggleStatus = (user: CMSUser) => {
-    if (user.id === currentUserId) { alert("No podés desactivar tu propia cuenta"); return }
-    updateUser(user.id, { status: user.status === "activo" ? "inactivo" : "activo" })
-    refresh()
-  }
+  const handleToggleStatus = (user: CMSUser) =>
+    run(() => updateUser(user.id, { status: user.status === "activo" ? "inactivo" : "activo" }))
 
   const handleDelete = (user: CMSUser) => {
-    if (user.id === currentUserId) { alert("No podés eliminar tu propia cuenta"); return }
-    if (confirm(`¿Eliminar a ${user.nombre}? Esta acción no se puede deshacer.`)) {
-      deleteUser(user.id)
-      refresh()
-    }
+    if (confirm(`¿Eliminar a ${user.nombre}? Esta acción no se puede deshacer.`)) run(() => deleteUser(user.id))
   }
 
   const rolLabel = (rol: CMSUser["rol"]) => ROLES.find((r) => r.value === rol)?.label ?? rol
@@ -429,7 +363,7 @@ export function UsuariosSettings() {
         </div>
 
         {/* Table Card */}
-        <Card className="p-0 border rounded-lg overflow-hidden shadow-2xs">
+        <Card className="p-0 overflow-hidden">
           <CardContent className="p-0">
             {filtered.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
@@ -443,15 +377,14 @@ export function UsuariosSettings() {
                       <TableRow className="bg-muted/30 hover:bg-muted/30">
                         <TableHead className="px-4">Estado</TableHead>
                         <TableHead className="px-4">Usuario</TableHead>
-                        <TableHead className="px-4 hidden sm:table-cell">Correo</TableHead>
                         <TableHead className="px-4">Rol</TableHead>
                         <TableHead className="px-4">Invitación / Acceso</TableHead>
-                        <TableHead className="px-4 text-right">Acciones</TableHead>
+                        <TableHead className="px-4"><span className="sr-only">Acciones</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {paginated.map((user) => {
-                        const invite = getUserInviteStatus(user, tokens)
+                        const isPending = !user.activado_at && Boolean(user.invitado_at)
                         const isResending = resendingUserId === user.id
                         const isCopied = copiedUserId === user.id
 
@@ -474,18 +407,18 @@ export function UsuariosSettings() {
                               <div className="flex items-center gap-1.5">
                                 <span>{user.nombre}</span>
                                 {user.id === currentUserId && (
-                                  <span className="text-[10px] text-muted-foreground bg-muted rounded px-1.5 py-0.5 font-normal">Tú</span>
+                                  <span className="text-[10px] text-muted-foreground bg-muted rounded px-1.5 py-0.5 font-normal">Vos</span>
                                 )}
                               </div>
+                              <span className="block text-xs font-normal text-muted-foreground mt-0.5">{user.email}</span>
                             </TableCell>
-                            <TableCell className="px-4 py-3 text-muted-foreground hidden sm:table-cell text-xs">{user.email}</TableCell>
                             <TableCell className="px-4 py-3">
                               <Badge variant="secondary" className="text-xs font-normal">{rolLabel(user.rol)}</Badge>
                             </TableCell>
 
                             {/* Columna Invitación / Acceso */}
                             <TableCell className="px-4 py-3">
-                              {invite.isPending ? (
+                              {isPending ? (
                                 <div className="flex flex-col gap-1 items-start">
                                   <Badge variant="outline" className="gap-1 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 bg-amber-500/10 text-[11px] font-medium">
                                     <ClockIcon className="size-3 text-amber-600 dark:text-amber-400" />
@@ -513,31 +446,14 @@ export function UsuariosSettings() {
                                     </button>
                                   </div>
                                 </div>
-                              ) : invite.isExpired ? (
-                                <div className="flex flex-col gap-1 items-start">
-                                  <Badge variant="outline" className="gap-1 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 bg-rose-500/10 text-[11px] font-medium">
-                                    <AlertCircleIcon className="size-3 text-rose-600 dark:text-rose-400" />
-                                    Invitación vencida
-                                  </Badge>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleResendInvitation(user)}
-                                    disabled={isResending}
-                                    className="text-[11px] text-primary hover:underline font-medium cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
-                                    title="Renovar y enviar nueva invitación"
-                                  >
-                                    <RefreshCwIcon className={`size-3 ${isResending ? "animate-spin" : ""}`} />
-                                    <span>{isResending ? "Reenviando..." : "Reenviar invitación"}</span>
-                                  </button>
-                                </div>
-                              ) : invite.isUsed ? (
+                              ) : user.activado_at ? (
                                 <Badge variant="outline" className="gap-1 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 bg-emerald-500/10 text-[11px] font-medium">
                                   <CheckCircle2Icon className="size-3 text-emerald-600 dark:text-emerald-400" />
                                   Contraseña creada
                                 </Badge>
                               ) : (
                                 <div className="flex flex-col gap-0.5 items-start">
-                                  <span className="text-xs text-muted-foreground">Acceso directo</span>
+                                  <span className="text-xs text-muted-foreground">Sin contraseña nueva</span>
                                   <button
                                     type="button"
                                     onClick={() => handleResendInvitation(user)}
@@ -571,7 +487,7 @@ export function UsuariosSettings() {
                                   >
                                     {isResending
                                       ? "Reenviando..."
-                                      : invite.isPending || invite.isExpired
+                                      : isPending
                                       ? "Reenviar invitación"
                                       : "Enviar invitación"}
                                   </DropdownMenuItem>
@@ -658,7 +574,7 @@ export function UsuariosSettings() {
                       onClick={() => setAddRol(r.value)}
                       className={`flex items-start gap-3 p-3 rounded-lg border text-start transition-all cursor-pointer ${
                         addRol === r.value
-                          ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30"
+                          ? "border-primary/60 bg-primary/5"
                           : "border-border bg-card hover:bg-accent/40"
                       }`}
                     >
@@ -737,7 +653,7 @@ export function UsuariosSettings() {
                       onClick={() => setEditRol(r.value)}
                       className={`flex items-start gap-3 p-3 rounded-lg border text-start transition-all cursor-pointer ${
                         editRol === r.value
-                          ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30"
+                          ? "border-primary/60 bg-primary/5"
                           : "border-border bg-card hover:bg-accent/40"
                       }`}
                     >
@@ -761,8 +677,8 @@ export function UsuariosSettings() {
                         className={`flex flex-col items-start gap-1 p-3 rounded-lg border text-start transition-all cursor-pointer ${
                           editStatus === s
                             ? s === "activo"
-                              ? "border-emerald-500/60 bg-emerald-500/5 ring-1 ring-emerald-500/30"
-                              : "border-muted-foreground/50 bg-muted/40 ring-1 ring-muted-foreground/30"
+                              ? "border-emerald-500/60 bg-emerald-500/5"
+                              : "border-muted-foreground/50 bg-muted/40"
                             : "border-border bg-card hover:bg-accent/40"
                         }`}
                       >
@@ -805,7 +721,7 @@ export function UsuariosSettings() {
                 <Label>Nueva contraseña</Label>
                 <Input
                   type="password"
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required

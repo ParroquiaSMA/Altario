@@ -37,7 +37,7 @@ import {
   DownloadIcon,
   EllipsisVerticalIcon,
   RefreshCwIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   getMensajes,
   fetchMensajesFromDb,

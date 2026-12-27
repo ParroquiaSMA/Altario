@@ -31,20 +31,9 @@ import {
   LaptopIcon,
   ExternalLinkIcon,
   CheckIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { logout } from "@/lib/auth"
-import { getLocalConfig } from "@/lib/config"
-
-function getPublicWebUrl(): string {
-  if (typeof window !== "undefined") {
-    const config = getLocalConfig()
-    const dom = config?.dominio?.dominio_web
-    if (dom) {
-      return dom.startsWith("http") ? dom : `https://${dom}`
-    }
-  }
-  return "https://santamariadelaayuda.org"
-}
+import { getPublicWebUrl } from "@/lib/config"
 
 interface User {
   name: string
@@ -102,8 +91,8 @@ export function NavUser({ user }: { user: User }) {
     setWebUrl(getPublicWebUrl())
   }, [])
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     window.location.replace("/login")
   }
 

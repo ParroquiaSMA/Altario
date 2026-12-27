@@ -12,15 +12,15 @@ self.addEventListener('push', (event) => {
     try {
       data = event.data.json();
     } catch (e) {
-      data = { title: 'Notificación de Altario', body: event.data.text() };
+      data = { title: 'Notificación de la parroquia', body: event.data.text() };
     }
   }
 
-  const title = data.title || 'Altario Parroquia';
+  const title = data.title || 'Santa María de la Ayuda';
   const options = {
     body: data.body || 'Tenés una nueva notificación en el sistema.',
-    icon: data.icon || '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: data.icon || '/img/icono.png',
+    badge: '/img/icono.png',
     vibrate: data.vibrate || [200, 100, 200, 100, 300],
     renotify: true,
     data: { url: data.url || '/' },

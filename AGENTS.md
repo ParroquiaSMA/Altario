@@ -1,5 +1,7 @@
 ## Development
 
+The repo has two Astro apps: `web/` (public site) and `cms/` (admin panel). Run Astro commands inside one of them.
+
 When starting the dev server, use background mode:
 
 ```

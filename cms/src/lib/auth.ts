@@ -1,601 +1,162 @@
-import seedUsuarios from "@/data/seeds/usuarios.json"
-import { supabase } from "@/lib/supabase"
+import { postApi } from "@/lib/api"
+import { REMEMBER_KEY, supabase } from "@/lib/supabase"
+
+export type Rol = "admin" | "editor" | "viewer"
 
 export interface CMSUser {
   id: string
   nombre: string
   email: string
-  rol: "admin" | "editor" | "viewer"
+  rol: Rol
   status: "activo" | "inactivo"
-  passwordHash: string
-}
-
-const SESSION_STORAGE_KEY = "altario:cms:session:v2"
-
-export function hashPassword(password: string): string {
-  let h = 0
-  for (let i = 0; i < password.length; i++) {
-    h = (Math.imul(31, h) + password.charCodeAt(i)) | 0
-  }
-  return `hash:${Math.abs(h).toString(36)}:${password.length}`
-}
-
-export function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash
-}
-
-let usersMemory: CMSUser[] = seedUsuarios as CMSUser[]
-
-export function getUsers(): CMSUser[] {
-  return usersMemory
-}
-
-export function saveUsers(users: CMSUser[]): void {
-  usersMemory = users
-}
-
-/**
- * Carga los usuarios directamente desde la tabla `usuarios_cms` en Supabase
- */
-export async function fetchUsersFromDb(): Promise<CMSUser[]> {
-  if (!supabase) return usersMemory
-  try {
-    const { data, error } = await supabase
-      .from("usuarios_cms")
-      .select("*")
-      .order("created_at", { ascending: false })
-
-    if (!error && data && data.length > 0) {
-      const mapped: CMSUser[] = data.map((row: any) => ({
-        id: row.id,
-        nombre: row.nombre,
-        email: row.email,
-        rol: row.rol,
-        status: row.status,
-        passwordHash: row.password_hash || "",
-      }))
-      usersMemory = mapped
-      return mapped
-    }
-  } catch (err) {
-    console.warn("[Auth] Error al obtener usuarios de Supabase:", err)
-  }
-  return usersMemory
-}
-
-export async function addUserAsync(
-  user: Omit<CMSUser, "id" | "passwordHash"> & { password?: string }
-): Promise<CMSUser> {
-  const initialPassword = user.password || `pwd_${Math.random().toString(36).slice(2)}_${Date.now()}`
-  const passwordHash = hashPassword(initialPassword)
-  let assignedId = `user-${Date.now()}`
-
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from("usuarios_cms")
-        .insert([{
-          nombre: user.nombre,
-          email: user.email,
-          rol: user.rol,
-          status: user.status,
-          password_hash: passwordHash,
-        }])
-        .select()
-        .single()
-
-      if (!error && data?.id) {
-        assignedId = data.id
-      }
-    } catch (err) {
-      console.warn("[Auth] Excepción al insertar usuario en Supabase:", err)
-    }
-  }
-
-  const nuevo: CMSUser = {
-    ...user,
-    id: assignedId,
-    passwordHash,
-  }
-
-  const current = getUsers().filter((u) => u.email.toLowerCase() !== nuevo.email.toLowerCase())
-  saveUsers([nuevo, ...current])
-  return nuevo
-}
-
-export function addUser(user: Omit<CMSUser, "id" | "passwordHash"> & { password?: string }): CMSUser {
-  const initialPassword = user.password || `pwd_${Math.random().toString(36).slice(2)}_${Date.now()}`
-  const nuevo: CMSUser = {
-    ...user,
-    id: `user-${Date.now()}`,
-    passwordHash: hashPassword(initialPassword),
-  }
-  if (supabase) {
-    supabase
-      .from("usuarios_cms")
-      .insert([{
-        nombre: user.nombre,
-        email: user.email,
-        rol: user.rol,
-        status: user.status,
-        password_hash: nuevo.passwordHash,
-      }])
-      .then(() => {}, () => {})
-  }
-  const users = getUsers()
-  saveUsers([nuevo, ...users])
-  return nuevo
-}
-
-export function updateUser(id: string, updates: Partial<Omit<CMSUser, "id">>): void {
-  const users = getUsers()
-  if (supabase) {
-    const dbUpdates: Record<string, any> = {}
-    if (updates.nombre !== undefined) dbUpdates.nombre = updates.nombre
-    if (updates.email !== undefined) dbUpdates.email = updates.email
-    if (updates.rol !== undefined) dbUpdates.rol = updates.rol
-    if (updates.status !== undefined) dbUpdates.status = updates.status
-    if (updates.passwordHash !== undefined) dbUpdates.password_hash = updates.passwordHash
-
-    supabase.from("usuarios_cms").update(dbUpdates).eq("id", id).then(() => {}, () => {})
-  }
-  saveUsers(users.map((u) => (u.id === id ? { ...u, ...updates } : u)))
-}
-
-export function deleteUser(id: string): void {
-  const users = getUsers()
-  if (supabase) {
-    supabase.from("usuarios_cms").delete().eq("id", id).then(() => {}, () => {})
-  }
-  saveUsers(users.filter((u) => u.id !== id))
-}
-
-export function changeUserPassword(id: string, newPassword: string): void {
-  const passwordHash = hashPassword(newPassword)
-  if (supabase) {
-    supabase.from("usuarios_cms").update({ password_hash: passwordHash }).eq("id", id).then(() => {}, () => {})
-  }
-  const users = getUsers()
-  saveUsers(users.map((u) => (u.id === id ? { ...u, passwordHash } : u)))
+  invitado_at: string | null
+  activado_at: string | null
 }
 
 export interface Session {
   userId: string
   email: string
   nombre: string
-  rol: CMSUser["rol"]
-  expiresAt: number
+  rol: Rol
 }
 
-const SESSION_DURATION_SESSION_MS = 8 * 60 * 60 * 1000 // 8 horas
-const SESSION_DURATION_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000 // 30 días
+export const MIN_PASSWORD_LENGTH = 8
 
-export function login(
-  email: string,
-  password: string,
-  rememberMe = true
-): { ok: boolean; error?: string } {
-  const users = getUsers()
-  const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase())
+type Result = { ok: true } | { ok: false; error: string }
 
-  if (!user) return { ok: false, error: "Correo no encontrado" }
-  if (user.status === "inactivo") return { ok: false, error: "Usuario desactivado" }
-  if (!verifyPassword(password, user.passwordHash)) return { ok: false, error: "Contraseña incorrecta" }
+const SIN_CONEXION = "No hay conexión con la base de datos."
 
-  const session: Session = {
-    userId: user.id,
-    email: user.email,
-    nombre: user.nombre,
-    rol: user.rol,
-    expiresAt: Date.now() + (rememberMe ? SESSION_DURATION_REMEMBER_MS : SESSION_DURATION_SESSION_MS),
+function traducirError(message = ""): string {
+  if (/invalid login credentials/i.test(message)) return "Correo o contraseña incorrectos."
+  if (/rate limit|too many/i.test(message)) return "Demasiados intentos. Esperá unos minutos y probá de nuevo."
+  if (/different from the old/i.test(message)) return "La contraseña nueva tiene que ser distinta de la actual."
+  if (/weak|at least|pwned/i.test(message)) return "La contraseña es demasiado débil. Probá con una más larga."
+  if (/expired|invalid/i.test(message)) return "El enlace venció o ya fue utilizado."
+  if (/fetch|network/i.test(message)) return "No se pudo conectar con el servidor."
+  return message || "Ocurrió un error inesperado."
+}
+
+// ── Sesión ───────────────────────────────────────────────────────────────────
+
+let sessionPromise: Promise<Session | null> | null = null
+
+async function loadSession(): Promise<Session | null> {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  const authId = data.session?.user.id
+  if (!authId) return null
+
+  const { data: perfil, error } = await supabase
+    .from("usuarios_cms")
+    .select("id, nombre, email, rol, status")
+    .eq("auth_user_id", authId)
+    .maybeSingle()
+  if (error) throw new Error(traducirError(error.message))
+  if (!perfil || perfil.status !== "activo") return null
+  return { userId: perfil.id, nombre: perfil.nombre, email: perfil.email, rol: perfil.rol }
+}
+
+/** Usuario actual, o null si no hay sesión válida. Se consulta una vez por página. */
+export function getSession(): Promise<Session | null> {
+  sessionPromise ??= loadSession().catch((err) => {
+    sessionPromise = null
+    throw err
+  })
+  return sessionPromise
+}
+
+export async function login(email: string, password: string, rememberMe = true): Promise<Result> {
+  if (!supabase) return { ok: false, error: SIN_CONEXION }
+  localStorage.setItem(REMEMBER_KEY, rememberMe ? "1" : "0")
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) return { ok: false, error: traducirError(error.message) }
+
+  sessionPromise = null
+  if (await getSession()) return { ok: true }
+  await logout()
+  return { ok: false, error: "Tu usuario no tiene acceso al panel. Consultá con el administrador." }
+}
+
+export async function logout(): Promise<void> {
+  sessionPromise = null
+  await supabase?.auth.signOut({ scope: "local" })
+}
+
+// ── Contraseñas ──────────────────────────────────────────────────────────────
+
+export async function requestPasswordReset(email: string): Promise<Result> {
+  try {
+    await postApi("/api/recuperar", { email })
+    return { ok: true }
+  } catch (err: any) {
+    return { ok: false, error: traducirError(err?.message) }
+  }
+}
+
+let verifiedToken: string | null = null
+
+/** Canjea el enlace del correo y define la contraseña. El usuario queda con la sesión iniciada. */
+export async function setPasswordWithToken(tokenHash: string, password: string): Promise<Result> {
+  if (!supabase) return { ok: false, error: SIN_CONEXION }
+
+  // El enlace sirve una sola vez: si falla solo la contraseña, no hay que volver a canjearlo.
+  if (verifiedToken !== tokenHash) {
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" })
+    if (error) return { ok: false, error: traducirError(error.message) }
+    verifiedToken = tokenHash
   }
 
-  if (typeof window !== "undefined") {
-    if (rememberMe) {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
-      sessionStorage.removeItem(SESSION_STORAGE_KEY)
-    } else {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
-      localStorage.removeItem(SESSION_STORAGE_KEY)
-    }
-  }
-
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) return { ok: false, error: traducirError(error.message) }
+  const { error: activationError } = await supabase.rpc("cms_marcar_activado")
+  if (activationError) console.warn("[Auth] No se registró la activación:", activationError.message)
+  sessionPromise = null
   return { ok: true }
 }
 
-export async function loginAsync(
-  email: string,
-  password: string,
-  rememberMe = true
-): Promise<{ ok: boolean; error?: string }> {
-  const users = await fetchUsersFromDb()
-  const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase())
+export async function changeOwnPassword(current: string, next: string): Promise<Result> {
+  if (!supabase) return { ok: false, error: SIN_CONEXION }
+  const { data } = await supabase.auth.getUser()
+  const email = data.user?.email
+  if (!email) return { ok: false, error: "La sesión venció. Volvé a iniciar sesión." }
 
-  if (!user) return { ok: false, error: "Correo no encontrado" }
-  if (user.status === "inactivo") return { ok: false, error: "Usuario desactivado" }
-  if (!verifyPassword(password, user.passwordHash)) return { ok: false, error: "Contraseña incorrecta" }
-
-  const session: Session = {
-    userId: user.id,
-    email: user.email,
-    nombre: user.nombre,
-    rol: user.rol,
-    expiresAt: Date.now() + (rememberMe ? SESSION_DURATION_REMEMBER_MS : SESSION_DURATION_SESSION_MS),
+  const { error: currentError } = await supabase.auth.signInWithPassword({ email, password: current })
+  if (currentError) {
+    const invalid = /invalid login credentials/i.test(currentError.message)
+    return { ok: false, error: invalid ? "La contraseña actual no es correcta." : traducirError(currentError.message) }
   }
-
-  if (typeof window !== "undefined") {
-    if (rememberMe) {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
-      sessionStorage.removeItem(SESSION_STORAGE_KEY)
-    } else {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
-      localStorage.removeItem(SESSION_STORAGE_KEY)
-    }
-  }
-
-  return { ok: true }
+  const { error } = await supabase.auth.updateUser({ password: next })
+  return error ? { ok: false, error: traducirError(error.message) } : { ok: true }
 }
 
-export function logout(): void {
-  if (typeof window === "undefined") return
-  sessionStorage.removeItem(SESSION_STORAGE_KEY)
-  localStorage.removeItem(SESSION_STORAGE_KEY)
-}
+// ── Usuarios (solo administradores; el servidor vuelve a validar el rol) ─────
 
-export function getSession(): Session | null {
-  if (typeof window === "undefined") return null
-  try {
-    const stored =
-      localStorage.getItem(SESSION_STORAGE_KEY) ||
-      sessionStorage.getItem(SESSION_STORAGE_KEY)
-
-    if (!stored) return null
-    const session = JSON.parse(stored) as Session
-    if (Date.now() > session.expiresAt) {
-      logout()
-      return null
-    }
-    return session
-  } catch {
-    return null
-  }
-}
-
-export function isAuthenticated(): boolean {
-  return getSession() !== null
-}
-
-export function requireAuth(): void {
-  if (!isAuthenticated()) {
-    window.location.replace("/login")
-  }
-}
-
-// ── Recuperación y Restablecimiento de Contraseñas (En Supabase, 0 localStorage) ──
-
-export interface PasswordResetRecord {
-  token: string
-  email: string
-  userId: string
-  expiresAt: number
-  used: boolean
-  createdAt?: number
-  usedAt?: number
-  lastSentAt?: number
-}
-
-let resetTokensMemory: PasswordResetRecord[] = []
-const RESET_TOKEN_TTL_MS = 30 * 60 * 1000 // 30 minutos
-
-export async function fetchResetTokensFromDb(): Promise<PasswordResetRecord[]> {
-  if (!supabase) return resetTokensMemory
-  try {
-    const { data, error } = await supabase
-      .from("configuracion")
-      .select("valor")
-      .eq("clave", "password_reset_tokens")
-      .single()
-
-    if (!error && Array.isArray(data?.valor)) {
-      resetTokensMemory = data.valor
-      return resetTokensMemory
-    }
-  } catch {}
-  return resetTokensMemory
-}
-
-export async function saveResetTokensToDb(tokens: PasswordResetRecord[]): Promise<void> {
-  resetTokensMemory = tokens
-  if (!supabase) return
-  try {
-    await supabase.from("configuracion").upsert({
-      clave: "password_reset_tokens",
-      valor: tokens,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "clave" })
-  } catch (err) {
-    console.warn("[Auth] Error al guardar tokens en configuracion:", err)
-  }
-}
-
-export function createInvitationToken(
-  userId: string,
-  email: string,
-  appOrigin?: string
-): { token: string; link: string } {
-  const randomPart = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10)
-  const token = `inv_${Date.now()}_${randomPart}`
-  const now = Date.now()
-  const expiresAt = now + 7 * 24 * 60 * 60 * 1000 // 7 días
-  const cleanEmail = email.trim().toLowerCase()
-
-  const record: PasswordResetRecord = {
-    token,
-    email: cleanEmail,
-    userId,
-    createdAt: now,
-    expiresAt,
-    used: false,
-    lastSentAt: now,
-  }
-
-  // Guardar en memoria y sincronizar con Supabase
-  const activeTokens = resetTokensMemory.filter((t) => t.expiresAt > Date.now() && !t.used)
-  resetTokensMemory = [...activeTokens, record]
-
-  if (supabase) {
-    fetchResetTokensFromDb().then((dbTokens) => {
-      const merged = [
-        ...dbTokens.filter((t) => t.expiresAt > Date.now() && !t.used && t.token !== token),
-        record,
-      ]
-      saveResetTokensToDb(merged)
-    }).catch(() => {
-      saveResetTokensToDb(resetTokensMemory)
-    })
-  }
-
-  const origin =
-    appOrigin ||
-    (typeof window !== "undefined" ? window.location.origin : "https://app.santamariadelaayuda.org")
-  const link = `${origin}/login?reset_token=${encodeURIComponent(token)}`
-
-  return { token, link }
-}
-
-export async function createOrRenewInvitation(
-  userId: string,
-  email: string,
-  appOrigin?: string
-): Promise<{ token: string; link: string; record: PasswordResetRecord }> {
-  const randomPart = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10)
-  const token = `inv_${Date.now()}_${randomPart}`
-  const now = Date.now()
-  const expiresAt = now + 7 * 24 * 60 * 60 * 1000 // 7 días
-  const cleanEmail = email.trim().toLowerCase()
-
-  const record: PasswordResetRecord = {
-    token,
-    email: cleanEmail,
-    userId,
-    createdAt: now,
-    expiresAt,
-    used: false,
-    lastSentAt: now,
-  }
-
-  const existingTokens = await fetchResetTokensFromDb()
-  // Reemplazar invitaciones previas no usadas de este usuario
-  const remaining = existingTokens.filter(
-    (t) => !(t.userId === userId || t.email.toLowerCase() === cleanEmail) || t.used
-  )
-  const updated = [...remaining, record]
-  await saveResetTokensToDb(updated)
-
-  const origin =
-    appOrigin ||
-    (typeof window !== "undefined" ? window.location.origin : "https://app.santamariadelaayuda.org")
-  const link = `${origin}/login?reset_token=${encodeURIComponent(token)}`
-
-  return { token, link, record }
-}
-
-export interface UserInviteStatus {
-  hasInvite: boolean
-  isPending: boolean
-  isExpired: boolean
-  isUsed: boolean
-  token?: string
-  link?: string
-  expiresAt?: number
-  createdAt?: number
-  usedAt?: number
-  lastSentAt?: number
-}
-
-export function getUserInviteStatus(
-  user: CMSUser,
-  tokens: PasswordResetRecord[],
-  appOrigin?: string
-): UserInviteStatus {
-  const origin =
-    appOrigin ||
-    (typeof window !== "undefined" ? window.location.origin : "https://app.santamariadelaayuda.org")
-
-  const cleanEmail = user.email.toLowerCase()
-  const userTokens = tokens
-    .filter(
-      (t) =>
-        t.token.startsWith("inv_") &&
-        (t.userId === user.id || t.email.toLowerCase() === cleanEmail)
-    )
-    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-
-  const latest = userTokens[0]
-
-  if (!latest) {
-    return {
-      hasInvite: false,
-      isPending: false,
-      isExpired: false,
-      isUsed: false,
-    }
-  }
-
-  const isUsed = Boolean(latest.used)
-  const isExpired = !isUsed && Date.now() > latest.expiresAt
-  const isPending = !isUsed && !isExpired
-  const link = `${origin}/login?reset_token=${encodeURIComponent(latest.token)}`
-
-  return {
-    hasInvite: true,
-    isPending,
-    isExpired,
-    isUsed,
-    token: latest.token,
-    link,
-    expiresAt: latest.expiresAt,
-    createdAt: latest.createdAt,
-    usedAt: latest.usedAt,
-    lastSentAt: latest.lastSentAt,
-  }
-}
-
-export async function requestPasswordReset(
-  email: string,
-  appOrigin?: string
-): Promise<{
-  ok: boolean
-  error?: string
-  resetToken?: string
-  resetLink?: string
+export interface InviteResult {
+  link: string
   emailSent: boolean
-}> {
-  const cleanEmail = email.trim().toLowerCase()
-  const users = await fetchUsersFromDb()
-  const user = users.find((u) => u.email.toLowerCase() === cleanEmail)
-
-  if (!user) {
-    return { ok: false, error: "No existe ninguna cuenta registrada con ese correo.", emailSent: false }
-  }
-
-  if (user.status === "inactivo") {
-    return { ok: false, error: "Esta cuenta se encuentra desactivada por el administrador.", emailSent: false }
-  }
-
-  const randomPart = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10)
-  const token = `rst_${Date.now()}_${randomPart}`
-  const expiresAt = Date.now() + RESET_TOKEN_TTL_MS
-
-  const record: PasswordResetRecord = {
-    token,
-    email: user.email,
-    userId: user.id,
-    expiresAt,
-    used: false,
-  }
-
-  const currentTokens = await fetchResetTokensFromDb()
-  const activeTokens = currentTokens.filter((t) => t.expiresAt > Date.now() && !t.used)
-  await saveResetTokensToDb([...activeTokens, record])
-
-  const origin =
-    appOrigin ||
-    (typeof window !== "undefined" ? window.location.origin : "https://app.santamariadelaayuda.org")
-  const resetLink = `${origin}/login?reset_token=${encodeURIComponent(token)}`
-
-  let emailSent = false
-  try {
-    const { sendPasswordResetEmail } = await import("./email")
-    const resendResult = await sendPasswordResetEmail({
-      to: user.email,
-      resetToken: token,
-      userName: user.nombre,
-      appOrigin: origin,
-    })
-    emailSent = resendResult.ok
-    if (!resendResult.ok) {
-      console.warn("[Auth] Resend notice:", resendResult.error)
-    }
-  } catch (mailErr) {
-    console.warn("[Auth] No se pudo enviar el correo vía Resend:", mailErr)
-  }
-
-  return {
-    ok: true,
-    resetToken: token,
-    resetLink,
-    emailSent,
-  }
+  emailError?: string
 }
 
-export function verifyResetToken(token: string): {
-  ok: boolean
-  email?: string
-  userId?: string
-  error?: string
-} {
-  if (!token) return { ok: false, error: "Token no proporcionado" }
-
-  const record = resetTokensMemory.find((t) => t.token === token)
-  if (!record) {
-    return { ok: false, error: "El enlace de recuperación es inválido o ya expiró." }
-  }
-  if (record.used) {
-    return { ok: false, error: "Este enlace de recuperación ya fue utilizado." }
-  }
-  if (Date.now() > record.expiresAt) {
-    return { ok: false, error: "El enlace de recuperación ha vencido." }
-  }
-
-  return { ok: true, email: record.email, userId: record.userId }
+export async function fetchUsers(): Promise<CMSUser[]> {
+  if (!supabase) throw new Error(SIN_CONEXION)
+  const { data, error } = await supabase
+    .from("usuarios_cms")
+    .select("id, nombre, email, rol, status, invitado_at, activado_at")
+    .order("created_at", { ascending: false })
+  if (error) throw new Error(error.message)
+  return data as CMSUser[]
 }
 
-export async function verifyResetTokenAsync(token: string): Promise<{
-  ok: boolean
-  email?: string
-  userId?: string
-  error?: string
-}> {
-  if (!token) return { ok: false, error: "Token no proporcionado" }
+const usuarios = <T = {}>(accion: string, datos: object) => postApi<T>("/api/usuarios", { accion, ...datos })
 
-  const tokens = await fetchResetTokensFromDb()
-  const record = tokens.find((t) => t.token === token)
+export const createUser = (datos: { nombre: string; email: string; rol: Rol; enviar: boolean }) =>
+  usuarios<InviteResult>("crear", datos)
 
-  if (!record) {
-    return { ok: false, error: "El enlace de recuperación es inválido o ya expiró." }
-  }
-  if (record.used) {
-    return { ok: false, error: "Este enlace de recuperación ya fue utilizado." }
-  }
-  if (Date.now() > record.expiresAt) {
-    return { ok: false, error: "El enlace de recuperación ha vencido." }
-  }
+export const inviteUser = (id: string, enviar: boolean) => usuarios<InviteResult>("invitar", { id, enviar })
 
-  return { ok: true, email: record.email, userId: record.userId }
-}
+export const updateUser = (id: string, cambios: Partial<Pick<CMSUser, "nombre" | "email" | "rol" | "status">>) =>
+  usuarios("actualizar", { id, ...cambios })
 
-export async function resetPasswordWithToken(
-  token: string,
-  newPassword: string
-): Promise<{ ok: boolean; error?: string }> {
-  const verification = await verifyResetTokenAsync(token)
-  if (!verification.ok || !verification.userId) {
-    return { ok: false, error: verification.error || "Token inválido" }
-  }
+export const setUserPassword = (id: string, password: string) => usuarios("password", { id, password })
 
-  if (!newPassword || newPassword.length < 6) {
-    return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." }
-  }
-
-  // Actualizar contraseña del usuario en Supabase y memoria
-  changeUserPassword(verification.userId, newPassword)
-
-  // Marcar token como utilizado en Supabase
-  const tokens = await fetchResetTokensFromDb()
-  await saveResetTokensToDb(
-    tokens.map((t) => (t.token === token ? { ...t, used: true } : t))
-  )
-
-  return { ok: true }
-}
+export const deleteUser = (id: string) => usuarios("eliminar", { id })

@@ -17,7 +17,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
-import { PlusIcon, SearchIcon, Trash2Icon, Edit3Icon, EllipsisVerticalIcon, XIcon, CheckCheckIcon } from "lucide-react"
+import { PlusIcon, SearchIcon, Trash2Icon, Edit3Icon, EllipsisVerticalIcon, XIcon, CheckCheckIcon } from "@/components/icons"
 import {
   getHorarios,
   fetchHorariosFromDb,

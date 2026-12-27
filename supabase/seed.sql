@@ -83,10 +83,10 @@ values
 on conflict (clave) do nothing;
 
 -- 7. USUARIOS CMS
-insert into public.usuarios_cms (nombre, email, rol, status, password_hash)
+insert into public.usuarios_cms (nombre, email, rol, status)
 values
-  ('Secretaría Parroquial', 'secretaria@santamariadelaayuda.org', 'admin', 'activo', 'hash:lbtveo:11'),
-  ('Padre Martín', 'martin@santamariadelaayuda.org', 'editor', 'activo', 'hash:lbtveo:11')
+  ('Secretaría Parroquial', 'secretaria@santamariadelaayuda.org', 'admin', 'activo'),
+  ('Padre Martín', 'martin@santamariadelaayuda.org', 'editor', 'activo')
 on conflict (email) do nothing;
 
 -- 8. PLANTILLAS DE CONTENIDO (GENERADOR VISUAL)

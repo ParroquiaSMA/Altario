@@ -18,7 +18,7 @@ import {
 import {
   getLocalConfig,
   fetchSiteConfigFromDb,
-  saveFullSiteConfig,
+  saveDonacionesConfig,
   type SiteConfig,
   type CuentaBancariaItem,
   type MedioDonacionItem,
@@ -37,19 +37,15 @@ import {
   PlusIcon,
   Edit3Icon,
   Trash2Icon,
-} from "lucide-react"
+} from "@/components/icons"
 
 export function DonacionesSettings() {
   const [config, setConfig] = React.useState<SiteConfig>(getLocalConfig())
   const [loading, setLoading] = React.useState(true)
-  const [savingMp, setSavingMp] = React.useState(false)
-  const [savedMpSuccess, setSavedMpSuccess] = React.useState(false)
-
   const [savingMensaje, setSavingMensaje] = React.useState(false)
   const [savedMensajeSuccess, setSavedMensajeSuccess] = React.useState(false)
 
   const [savingTable, setSavingTable] = React.useState(false)
-  const [showMpToken, setShowMpToken] = React.useState(false)
 
   // Diálogos de Cuentas Bancarias
   const [isCuentaDialogOpen, setIsCuentaDialogOpen] = React.useState(false)
@@ -92,7 +88,7 @@ export function DonacionesSettings() {
     setConfig(nextConfig)
     setSavingTable(true)
     try {
-      await saveFullSiteConfig(nextConfig)
+      await saveDonacionesConfig(nextConfig)
     } catch (err) {
       console.error("Error al guardar configuración:", err)
     } finally {
@@ -100,23 +96,10 @@ export function DonacionesSettings() {
     }
   }
 
-  const handleSaveMp = async () => {
-    setSavingMp(true)
-    try {
-      await saveFullSiteConfig(config)
-      setSavedMpSuccess(true)
-      setTimeout(() => setSavedMpSuccess(false), 2500)
-    } catch (err) {
-      console.error("Error al guardar credenciales de Mercado Pago:", err)
-    } finally {
-      setSavingMp(false)
-    }
-  }
-
   const handleSaveMensaje = async () => {
     setSavingMensaje(true)
     try {
-      await saveFullSiteConfig(config)
+      await saveDonacionesConfig(config)
       setSavedMensajeSuccess(true)
       setTimeout(() => setSavedMensajeSuccess(false), 2500)
     } catch (err) {
@@ -300,210 +283,37 @@ export function DonacionesSettings() {
             Ajustes de Donaciones y Sostenimiento
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Configuración de credenciales de Mercado Pago Uruguay, cuentas bancarias y medios de colaboración.
+            Donaciones en línea, cuentas bancarias y otros medios de colaboración.
           </p>
         </div>
       </div>
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6 pb-28 md:pb-6">
-        {/* Mercado Pago Uruguay */}
-        <Card className="p-0 border-primary/20 shadow-xs">
-          <CardContent className="p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">Mercado Pago Uruguay</h3>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800">
-                    Payment Bricks & Suscripciones
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Permite recibir donaciones en línea con tarjetas locales (Visa, Mastercard, OCA, Líder) y efectivo (Abitab, Redpagos).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <Switch
-                  id="mp-activo-switch"
-                  checked={config.donaciones?.mercadopago?.activo ?? true}
-                  onCheckedChange={(checked) => {
-                    const mp = config.donaciones?.mercadopago || {
-                      activo: true,
-                      modo: "sandbox",
-                      public_key: "",
-                      access_token: "",
-                    }
-                    const nextConfig: SiteConfig = {
-                      ...config,
-                      donaciones: {
-                        ...(config.donaciones || {}),
-                        mercadopago: {
-                          ...mp,
-                          activo: checked,
-                        },
-                      } as any,
-                    }
-                    persistConfig(nextConfig)
-                  }}
-                />
-                <Label htmlFor="mp-activo-switch" className="text-xs font-semibold cursor-pointer">
-                  Habilitar en la web
-                </Label>
-              </div>
+        {/* Donaciones en línea */}
+        <Card className="p-0">
+          <CardContent className="p-5 flex-row items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="donaciones-en-linea" className="text-sm font-semibold cursor-pointer">
+                Recibir donaciones en línea
+              </Label>
+              <p className="text-xs text-muted-foreground mt-1">
+                Muestra en la web el formulario para donar con tarjeta, Abitab o Redpagos.
+              </p>
             </div>
-
-            <div className="grid gap-4 pt-1">
-              {/* Selector de Modo */}
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Ambiente de Operación</Label>
-                <div className="flex items-center gap-5 text-xs">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="mp_settings_modo"
-                      value="sandbox"
-                      checked={(config.donaciones?.mercadopago?.modo || "sandbox") === "sandbox"}
-                      onChange={() => {
-                        const mp = config.donaciones?.mercadopago || {
-                          activo: true,
-                          modo: "sandbox",
-                          public_key: "",
-                          access_token: "",
-                        }
-                        updateSection("donaciones", "mercadopago", { ...mp, modo: "sandbox" })
-                      }}
-                      className="cursor-pointer"
-                    />
-                    <span>Pruebas (Sandbox)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="mp_settings_modo"
-                      value="produccion"
-                      checked={config.donaciones?.mercadopago?.modo === "produccion"}
-                      onChange={() => {
-                        const mp = config.donaciones?.mercadopago || {
-                          activo: true,
-                          modo: "sandbox",
-                          public_key: "",
-                          access_token: "",
-                        }
-                        updateSection("donaciones", "mercadopago", { ...mp, modo: "produccion" })
-                      }}
-                      className="cursor-pointer"
-                    />
-                    <span>Producción (Cobros reales)</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Public Key */}
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Clave Pública (Public Key - Frontend)</Label>
-                <Input
-                  value={config.donaciones?.mercadopago?.public_key || ""}
-                  onChange={(e) => {
-                    const mp = config.donaciones?.mercadopago || {
-                      activo: true,
-                      modo: "sandbox",
-                      public_key: "",
-                      access_token: "",
-                    }
-                    updateSection("donaciones", "mercadopago", { ...mp, public_key: e.target.value.trim() })
-                  }}
-                  placeholder="APP_USR-xxxx-xxxx-xxxx-xxxx"
-                  className="text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Se utiliza para renderizar el formulario seguro de Payment Bricks en el navegador.
-                </p>
-              </div>
-
-              {/* Access Token */}
-              <div className="grid gap-1.5">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs">Token de Acceso Privado (Access Token - Backend)</Label>
-                  <button
-                    type="button"
-                    onClick={() => setShowMpToken(!showMpToken)}
-                    className="text-[11px] text-primary hover:underline cursor-pointer"
-                  >
-                    {showMpToken ? "Ocultar" : "Mostrar"}
-                  </button>
-                </div>
-                <Input
-                  type={showMpToken ? "text" : "password"}
-                  value={config.donaciones?.mercadopago?.access_token || ""}
-                  onChange={(e) => {
-                    const mp = config.donaciones?.mercadopago || {
-                      activo: true,
-                      modo: "sandbox",
-                      public_key: "",
-                      access_token: "",
-                    }
-                    updateSection("donaciones", "mercadopago", { ...mp, access_token: e.target.value.trim() })
-                  }}
-                  placeholder="APP_USR-xxxx..."
-                  className="text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Clave privada protegida para autorizar las transacciones en el servidor.
-                </p>
-              </div>
-
-              {/* Webhook Secret */}
-              <div className="grid gap-1.5">
-                <Label className="text-xs">Clave Secreta del Webhook (Webhook Secret)</Label>
-                <Input
-                  type="password"
-                  value={(config.donaciones?.mercadopago as any)?.webhook_secret || ""}
-                  onChange={(e) => {
-                    const mp = config.donaciones?.mercadopago || {
-                      activo: true,
-                      modo: "sandbox",
-                      public_key: "",
-                      access_token: "",
-                    }
-                    updateSection("donaciones", "mercadopago", { ...mp, webhook_secret: e.target.value.trim() })
-                  }}
-                  placeholder="Pegar clave secreta de la configuración de webhooks de MP"
-                  className="text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Se usa para verificar que las notificaciones de pago provienen realmente de Mercado Pago. Copiala desde la sección de Webhooks en el panel de desarrolladores.
-                </p>
-                {config.dominio?.dominio_web && (
-                  <div className="mt-1 p-2.5 rounded-md bg-muted/40 border border-border text-[11px]">
-                    <span className="text-muted-foreground">URL del webhook para configurar en MP: </span>
-                    <code className="font-mono text-foreground select-all">
-                      https://{config.dominio.dominio_web}/api/donaciones/webhook
-                    </code>
-                  </div>
-                )}
-              </div>
-
-              {/* Botón Guardar Mercado Pago */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t">
-                {savedMpSuccess && (
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    Credenciales guardadas
-                  </span>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleSaveMp}
-                  disabled={savingMp}
-                  className="gap-1.5 cursor-pointer text-xs"
-                >
-                  <CheckIcon className="size-3.5" />
-                  {savingMp ? "Guardando..." : "Guardar credenciales de Mercado Pago"}
-                </Button>
-              </div>
-            </div>
+            <Switch
+              id="donaciones-en-linea"
+              checked={config.donaciones?.mercadopago?.activo ?? true}
+              onCheckedChange={(activo) =>
+                persistConfig({
+                  ...config,
+                  donaciones: {
+                    ...config.donaciones,
+                    mercadopago: { ...config.donaciones?.mercadopago, activo },
+                  },
+                })
+              }
+            />
           </CardContent>
         </Card>
 
@@ -524,11 +334,11 @@ export function DonacionesSettings() {
             </div>
 
             {(config.donaciones?.cuentas_bancarias || []).length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted-foreground border rounded-lg bg-muted/20">
+              <div className="py-6 text-center text-xs text-muted-foreground">
                 No hay cuentas bancarias cargadas. Hacé clic en "Agregar Cuenta Bancaria" para añadir una.
               </div>
             ) : (
-              <div className="border rounded-lg overflow-x-auto w-full">
+              <div className="-mx-5 -mb-5 border-t overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/30 hover:bg-muted/30">
@@ -599,11 +409,11 @@ export function DonacionesSettings() {
             </div>
 
             {(config.donaciones?.medios_donacion || []).length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted-foreground border rounded-lg bg-muted/20">
+              <div className="py-6 text-center text-xs text-muted-foreground">
                 No hay otros medios de donación configurados.
               </div>
             ) : (
-              <div className="border rounded-lg overflow-x-auto w-full">
+              <div className="-mx-5 -mb-5 border-t overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/30 hover:bg-muted/30">

@@ -97,7 +97,7 @@ create table if not exists public.usuarios_cms (
   email text unique not null,
   rol text not null check (rol in ('admin', 'editor', 'viewer')),
   status text not null default 'activo' check (status in ('activo', 'inactivo')),
-  password_hash text not null
+  password_hash text -- en desuso: las contraseñas están en Supabase Auth
 );
 
 -- TABLA: SACRAMENTOS Y TRÁMITES
@@ -161,33 +161,8 @@ create policy "Lectura pública de grupos"
 create policy "Envío público de mensajes de contacto"
   on public.mensajes_contacto for insert with check (true);
 
--- POLÍTICAS DE GESTIÓN PARA EL CMS / USUARIOS AUTENTICADOS
-create policy "Acceso total catalogos para CMS"
-  on public.catalogos for all using (true) with check (true);
-
-create policy "Acceso total horarios para CMS"
-  on public.horarios for all using (true) with check (true);
-
-create policy "Acceso total avisos para CMS"
-  on public.avisos for all using (true) with check (true);
-
-create policy "Acceso total galeria para CMS"
-  on public.galeria for all using (true) with check (true);
-
-create policy "Acceso total mensajes para CMS"
-  on public.mensajes_contacto for all using (true) with check (true);
-
-create policy "Acceso total configuracion para CMS"
-  on public.configuracion for all using (true) with check (true);
-
-create policy "Acceso total usuarios para CMS"
-  on public.usuarios_cms for all using (true) with check (true);
-
-create policy "Acceso total sacramentos para CMS"
-  on public.sacramentos for all using (true) with check (true);
-
-create policy "Acceso total grupos para CMS"
-  on public.grupos for all using (true) with check (true);
+-- Los permisos del CMS los crea supabase/migrations/20261226_2_auth_cierre.sql.
+-- Hasta ejecutarla, nadie puede escribir: es a propósito.
 
 -- TABLA: DONACIONES Y SOSTENIMIENTO (MERCADO PAGO)
 create table if not exists public.donaciones (
@@ -206,12 +181,6 @@ create table if not exists public.donaciones (
 );
 
 alter table public.donaciones enable row level security;
-
-create policy "Inserción pública de donaciones"
-  on public.donaciones for insert with check (true);
-
-create policy "Lectura de donaciones para CMS"
-  on public.donaciones for select using (true);
 
 -- TABLA: PLANTILLAS DE CONTENIDO (Generador dinámico de piezas visuales)
 create table if not exists public.contenido_plantillas (
@@ -235,5 +204,3 @@ alter table public.contenido_plantillas enable row level security;
 create policy "Lectura pública de plantillas de contenido"
   on public.contenido_plantillas for select using (true);
 
-create policy "Acceso total plantillas de contenido para CMS"
-  on public.contenido_plantillas for all using (true) with check (true);

@@ -45,7 +45,7 @@ import {
   EllipsisVerticalIcon,
   Edit3Icon,
   Trash2Icon,
-} from "lucide-react"
+} from "@/components/icons"
 
 export function ComunidadView() {
   const [items, setItems] = React.useState<GrupoItem[]>([])
